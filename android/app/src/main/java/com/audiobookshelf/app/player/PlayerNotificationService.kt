@@ -1134,7 +1134,9 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
                   ANDROID_AUTO_SIMULATOR_PKG_NAME,
                   ANDROID_WEARABLE_PKG_NAME,
                   ANDROID_GSEARCH_PKG_NAME,
-                  ANDROID_AUTOMOTIVE_PKG_NAME
+                  ANDROID_AUTOMOTIVE_PKG_NAME,
+                  MYCAR_PKG_NAME,
+                  MYCAR_DEBUG_PKG_NAME
           )
 
   private val AUTO_MEDIA_ROOT = "/"
