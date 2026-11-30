@@ -278,6 +278,8 @@ export default {
     },
     displaySortLine() {
       if (this.collapsedSeries) return null
+      // Downloaded books do not keep these dates, so there is nothing to show offline
+      if (this.isLocal && ['mtimeMs', 'birthtimeMs', 'addedAt'].includes(this.orderBy)) return null
       if (this.orderBy === 'mtimeMs') return 'Modified ' + this.$formatDate(this._libraryItem.mtimeMs)
       if (this.orderBy === 'birthtimeMs') return 'Born ' + this.$formatDate(this._libraryItem.birthtimeMs)
       if (this.orderBy === 'addedAt') return this.$getString('LabelAddedDate', [this.$formatDate(this._libraryItem.addedAt)])
