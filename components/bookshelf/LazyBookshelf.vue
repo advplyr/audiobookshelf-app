@@ -17,6 +17,7 @@
 
 <script>
 import bookshelfCardsHelpers from '@/mixins/bookshelfCardsHelpers'
+import { selectServerBooks, filterOfflineBooks, sortOfflineBooks, buildOfflineFilterData, toOfflineBookEntity } from '@/utils/offlineBooks'
 
 export default {
   props: {
@@ -45,7 +46,8 @@ export default {
       pagesLoaded: {},
       isFirstInit: false,
       pendingReset: false,
-      localLibraryItems: []
+      localLibraryItems: [],
+      offlineMode: false // Showing downloaded books instead of the server library
     }
   },
   watch: {
@@ -54,11 +56,22 @@ export default {
     },
     seriesId() {
       this.resetEntities()
+    },
+    networkConnected() {
+      // Switch between the server library and the downloaded books. If the server does not answer right after
+      // the connection comes back, resetEntities falls back to the downloads.
+      if (this.isFirstInit) this.resetEntities()
     }
   },
   computed: {
     user() {
       return this.$store.state.user.user
+    },
+    isOnline() {
+      return !!this.user && this.networkConnected
+    },
+    serverConnectionConfigId() {
+      return this.$store.state.user.serverConnectionConfig?.id || null
     },
     isBookEntity() {
       return this.entityName === 'books' || this.entityName === 'series-books'
@@ -218,6 +231,7 @@ export default {
       }
     },
     async loadPage(page) {
+      if (this.offlineMode) return
       if (!this.currentLibraryId) {
         console.error('[LazyBookshelf] loadPage current library id not set')
         return
@@ -272,17 +286,24 @@ export default {
       }
     },
     setDownloads() {
-      if (this.entityName === 'books') {
-        this.entities = []
-        // TOOD: Sort and filter here
-        this.totalEntities = this.entities.length
-        this.totalShelves = Math.ceil(this.totalEntities / this.entitiesPerShelf)
+      // Offline: list the books downloaded from this server, with the same filter and sort as the library
+      const mediaType = this.currentLibraryMediaType
+      if (this.entityName === 'books' && (!mediaType || mediaType === 'book')) {
+        const serverBooks = selectServerBooks(this.localLibraryItems, this.serverConnectionConfigId)
+        // FilterModal reads these options while offline, built from the same downloads it filters
+        this.$store.commit('libraries/setOfflineFilterData', buildOfflineFilterData(serverBooks))
+
+        const getProgress = (localLibraryItemId) => this.$store.getters['globals/getLocalMediaProgressById'](localLibraryItemId)
+        const filtered = filterOfflineBooks(serverBooks, this.filterBy, getProgress)
+        const sorted = sortOfflineBooks(filtered, this.orderBy, this.orderDesc, { ignorePrefix: this.sortingIgnorePrefix, getProgress })
+        this.entities = sorted.map(toOfflineBookEntity)
       } else {
         // TODO: Support offline series and collections
         this.entities = []
-        this.totalEntities = 0
-        this.totalShelves = 0
       }
+      this.totalEntities = this.entities.length
+      this.totalShelves = Math.ceil(this.totalEntities / this.entitiesPerShelf)
+      this.initialized = true
       this.$eventBus.$emit('bookshelf-total-entities', this.totalEntities)
     },
     async resetEntities() {
@@ -301,13 +322,27 @@ export default {
       this.initialized = false
 
       this.initSizeData()
-      if (this.user) {
+      if (this.isOnline) {
+        this.offlineMode = false
+        this.$store.commit('libraries/setOfflineFilterData', null)
         await this.loadPage(0)
-        var lastBookIndex = Math.min(this.totalEntities, this.shelvesPerPage * this.entitiesPerShelf)
-        this.mountEntites(0, lastBookIndex)
-      } else {
-        // Local only
+        if (this.initialized) {
+          var lastBookIndex = Math.min(this.totalEntities, this.shelvesPerPage * this.entitiesPerShelf)
+          this.mountEntites(0, lastBookIndex)
+          return
+        }
       }
+      // Not connected or the server did not answer, so show the downloaded books
+      await this.enterOfflineMode()
+    },
+    async enterOfflineMode() {
+      this.offlineMode = true
+      this.localLibraryItems = (await this.$db.getLocalLibraryItems(this.currentLibraryMediaType)) || []
+      this.setDownloads()
+      // Shelves are rendered by Vue, so wait for them before mounting cards into them
+      await this.$nextTick()
+      var lastBookIndex = Math.min(this.totalEntities, this.shelvesPerPage * this.entitiesPerShelf)
+      this.mountEntites(0, lastBookIndex)
     },
     remountEntities() {
       // Remount when an entity is removed
@@ -346,34 +381,36 @@ export default {
     },
     async init() {
       if (this.isFirstInit) return
-      if (!this.user) {
-        // Offline support not available
-        await this.resetEntities()
-        this.$eventBus.$emit('bookshelf-total-entities', 0)
-        return
-      }
+      this.isFirstInit = true
 
-      this.localLibraryItems = await this.$db.getLocalLibraryItems(this.currentLibraryMediaType)
+      this.localLibraryItems = (await this.$db.getLocalLibraryItems(this.currentLibraryMediaType)) || []
       console.log('Local library items loaded for lazy bookshelf', this.localLibraryItems.length)
 
-      this.isFirstInit = true
       this.initSizeData()
-      await this.loadPage(0)
-      var lastBookIndex = Math.min(this.totalEntities, this.shelvesPerPage * this.entitiesPerShelf)
-      this.mountEntites(0, lastBookIndex)
+      if (this.isOnline) {
+        this.$store.commit('libraries/setOfflineFilterData', null)
+        await this.loadPage(0)
+        if (this.initialized) {
+          var lastBookIndex = Math.min(this.totalEntities, this.shelvesPerPage * this.entitiesPerShelf)
+          this.mountEntites(0, lastBookIndex)
 
-      // Set last scroll position for this bookshelf page
-      if (this.$store.state.lastBookshelfScrollData[this.page] && window['bookshelf-wrapper']) {
-        const { path, scrollTop } = this.$store.state.lastBookshelfScrollData[this.page]
-        if (path === this.routeFullPath) {
-          // Exact path match with query so use scroll position
-          window['bookshelf-wrapper'].scrollTop = scrollTop
+          // Set last scroll position for this bookshelf page
+          if (this.$store.state.lastBookshelfScrollData[this.page] && window['bookshelf-wrapper']) {
+            const { path, scrollTop } = this.$store.state.lastBookshelfScrollData[this.page]
+            if (path === this.routeFullPath) {
+              // Exact path match with query so use scroll position
+              window['bookshelf-wrapper'].scrollTop = scrollTop
+            }
+          }
+          return
         }
+        console.warn('[LazyBookshelf] Server library unavailable, showing downloaded books')
       }
+      await this.enterOfflineMode()
     },
     scroll(e) {
       if (!e || !e.target) return
-      if (!this.user) return
+      if (!this.user && !this.offlineMode) return
       var { scrollTop } = e.target
       this.handleScroll(scrollTop)
     },
