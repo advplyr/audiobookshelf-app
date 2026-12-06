@@ -53,4 +53,19 @@ class CastAttachTest {
 
   @Test fun `no session id in transcode url`() =
     assertNull(sessionIdFromContentId("https://h/hls/abc/output.m3u8"))
+
+  @Test fun `custom data round trip gives the session ref`() =
+    assertEquals(
+      CastMediaRef("s1", "li1", "ep1"),
+      castMediaRefFrom(castCustomData("s1", "li1", "ep1"), "https://x/hls/s1/output.m3u8")
+    )
+
+  @Test fun `custom data without episode reads no episode`() =
+    assertEquals(CastMediaRef("s1", "li1", null), castMediaRefFrom(castCustomData("s1", "li1", null), null))
+
+  @Test fun `no custom data falls back to the direct play url`() =
+    assertEquals(
+      CastMediaRef("s2", null, null),
+      castMediaRefFrom(null, "https://x/public/session/s2/track/1")
+    )
 }

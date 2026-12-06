@@ -1,5 +1,7 @@
 package com.audiobookshelf.app.player
 
+import org.json.JSONObject
+
 data class CastMediaRef(
   val playbackSessionId: String?,
   val libraryItemId: String?,
@@ -12,6 +14,24 @@ enum class CastAttach {
   LOAD_AT_RECEIVER_POSITION,
   LOAD,
   NONE
+}
+
+/** The receiver echoes this back in its media status; [castMediaRefFrom] reads it. */
+fun castCustomData(playbackSessionId: String, libraryItemId: String?, episodeId: String?): JSONObject =
+  JSONObject().apply {
+    put("playbackSessionId", playbackSessionId)
+    put("libraryItemId", libraryItemId)
+    episodeId?.let { put("episodeId", it) }
+  }
+
+/** Reads [castCustomData], falling back to the session id in a direct play url. */
+fun castMediaRefFrom(customData: JSONObject?, contentId: String?): CastMediaRef {
+  fun field(key: String) = customData?.takeIf { it.has(key) }?.optString(key)
+  return CastMediaRef(
+    field("playbackSessionId") ?: sessionIdFromContentId(contentId),
+    field("libraryItemId"),
+    field("episodeId")
+  )
 }
 
 private val sessionIdRegex = Regex("/public/session/([^/]+)/track/")

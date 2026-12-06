@@ -212,13 +212,7 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     val status = remoteMediaClient?.mediaStatus ?: return null
     val mediaInfo = status.mediaInfo ?: return null
     if (status.playerState == MediaStatus.PLAYER_STATE_IDLE) return null
-    val data = mediaInfo.customData
-    fun field(key: String) = data?.takeIf { it.has(key) }?.optString(key)
-    return CastMediaRef(
-      field("playbackSessionId") ?: sessionIdFromContentId(mediaInfo.contentId),
-      field("libraryItemId"),
-      field("episodeId")
-    )
+    return castMediaRefFrom(mediaInfo.customData, mediaInfo.contentId)
   }
 
   fun receiverIsPlaying(): Boolean =

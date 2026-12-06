@@ -24,7 +24,6 @@ import com.google.android.gms.common.images.WebImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 class PlaybackSession(
@@ -381,13 +380,7 @@ class PlaybackSession(
                       setContentType(audioTrack.mimeType ?: "")
                       setMetadata(castMetadata)
                       setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-                      setCustomData(
-                              JSONObject().apply {
-                                put("playbackSessionId", id)
-                                put("libraryItemId", libraryItemId)
-                                episodeId?.let { put("episodeId", it) }
-                              }
-                      )
+                      setCustomData(castCustomData(id, libraryItemId, episodeId))
                     }
                     .build()
 
