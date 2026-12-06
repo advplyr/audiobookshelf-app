@@ -43,6 +43,7 @@ object DownloadServiceHost {
       val appContext = context.applicationContext
       DbManager.initialize(appContext)
       manager = DownloadItemManager(FolderScanner(appContext), appContext, ForwardingEmitter)
+      manager!!.registerNetworkCallback()
       restoreJob = scope.launch {
         try {
           if (DeviceManager.dbManager.ensureValidDownloadQueue()) {
@@ -205,8 +206,8 @@ object DownloadServiceHost {
     override fun onDownloadItemComplete(jsobj: JSObject) {
       if (bridgeReady) bridgeEmitter.onDownloadItemComplete(jsobj) else deferredCompletions.add(jsobj)
     }
-    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>) {
-      bridgeEmitter.onQueueChanged(hasWork, downloadItemIds)
+    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean) {
+      bridgeEmitter.onQueueChanged(hasWork, downloadItemIds, waitingForNetwork)
       service?.onQueueChanged(hasWork)
     }
   }
@@ -215,7 +216,7 @@ object DownloadServiceHost {
     override fun onDownloadItem(downloadItem: DownloadItem) = Unit
     override fun onDownloadItemPartUpdate(downloadItemPart: com.audiobookshelf.app.models.DownloadItemPart) = Unit
     override fun onDownloadItemComplete(jsobj: JSObject) = Unit
-    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>) = Unit
+    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean) = Unit
   }
 
   private const val NOTIFICATION_PREFERENCES = "download_notifications"

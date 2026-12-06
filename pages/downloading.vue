@@ -2,6 +2,8 @@
   <div class="w-full h-full py-6 px-4 overflow-y-auto">
     <p class="mb-4 text-base text-fg">{{ $strings.HeaderDownloads }} ({{ downloadItemParts.length }})</p>
 
+    <p v-if="waitingForNetwork" class="mb-4 text-sm text-warning">{{ $strings.MessageDownloadWaitingForNetwork }}</p>
+
     <div v-if="!downloadItemParts.length" class="py-6 text-center text-lg">No download item parts</div>
     <template v-for="downloadItem in downloadItems">
       <div :key="downloadItem.id" class="w-full mb-6">
@@ -56,6 +58,9 @@ export default {
       let parts = []
       this.downloadItems.forEach((di) => parts.push(...di.downloadItemParts))
       return parts
+    },
+    waitingForNetwork() {
+      return this.$store.state.globals.downloadsWaitingForNetwork
     },
     isAndroid() {
       return this.$platform === 'android'

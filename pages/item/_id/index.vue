@@ -81,6 +81,7 @@
 
         <div v-if="downloadItem" class="py-3">
           <p v-if="downloadFailed" class="text-center text-lg text-error">{{ $strings.MessageDownloadFailed }} ({{ Math.round(downloadItem.itemProgress * 100) }}%)</p>
+          <p v-else-if="downloadsWaitingForNetwork" class="text-center text-lg text-warning">{{ $strings.MessageDownloadWaitingForNetwork }} ({{ Math.round(downloadItem.itemProgress * 100) }}%)</p>
           <p v-else-if="downloadItem.itemProgress == 1" class="text-center text-lg">{{ $strings.MessageDownloadCompleteProcessing }}</p>
           <p v-else class="text-center text-lg">{{ $strings.MessageDownloading }} ({{ Math.round(downloadItem.itemProgress * 100) }}%)</p>
         </div>
@@ -469,6 +470,9 @@ export default {
     },
     downloadItem() {
       return this.$store.getters['globals/getDownloadItem'](this.libraryItemId)
+    },
+    downloadsWaitingForNetwork() {
+      return this.$store.state.globals.downloadsWaitingForNetwork
     },
     downloadFailed() {
       // Retry is Android-only (the iOS downloader has no retry method)

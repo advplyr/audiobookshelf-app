@@ -38,13 +38,13 @@ class AbsDownloader : Plugin() {
     override fun onDownloadItemComplete(jsobj:JSObject) {
       notifyListeners("onItemDownloadComplete", jsobj)
     }
-    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>) {
-      notifyListeners("onQueueChanged", queueChangedEvent(hasWork, downloadItemIds))
+    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean) {
+      notifyListeners("onQueueChanged", queueChangedEvent(hasWork, downloadItemIds, waitingForNetwork))
     }
   })
 
-  private fun queueChangedEvent(hasWork: Boolean, downloadItemIds: List<String>): JSObject =
-          JSObject().put("hasWork", hasWork).put("downloadItemIds", JSArray(downloadItemIds))
+  private fun queueChangedEvent(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean): JSObject =
+          JSObject().put("hasWork", hasWork).put("downloadItemIds", JSArray(downloadItemIds)).put("waitingForNetwork", waitingForNetwork)
 
   override fun load() {
     mainActivity = (activity as MainActivity)
@@ -81,7 +81,7 @@ class AbsDownloader : Plugin() {
       }
       "onQueueChanged" -> notifyListeners(
               "onQueueChanged",
-              queueChangedEvent(downloadItemManager.hasWork(), downloadItemManager.queueItemIds()))
+              queueChangedEvent(downloadItemManager.hasWork(), downloadItemManager.queueItemIds(), downloadItemManager.isWaitingForNetwork()))
     }
   }
 

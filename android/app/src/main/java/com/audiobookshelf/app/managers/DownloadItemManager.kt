@@ -2,6 +2,7 @@ package com.audiobookshelf.app.managers
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.StatFs
@@ -45,6 +46,11 @@ class DownloadItemManager(
   private val refreshingServerIds = mutableSetOf<String>()
   private val retryNotBefore = ConcurrentHashMap<String, Long>()
   private var offlineSince: Long? = null
+  private val networkCallback =
+          object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = onNetworkAvailable()
+            override fun onLost(network: Network) = onNetworkLost()
+          }
   private val apiHandler = ApiHandler(context)
   private var watcherRunning = false
   private val jacksonMapper =
@@ -60,7 +66,7 @@ class DownloadItemManager(
     fun onDownloadItem(downloadItem: DownloadItem)
     fun onDownloadItemPartUpdate(downloadItemPart: DownloadItemPart)
     fun onDownloadItemComplete(jsobj: JSObject)
-    fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>)
+    fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean)
   }
 
   interface InternalProgressCallback {
@@ -684,12 +690,23 @@ class DownloadItemManager(
   /** Tracks how long queued transfers have waited offline and fails them after the cap. */
   private fun updateNetworkState(): Boolean {
     if (hasNetwork()) {
-      offlineSince = null
+      if (offlineSince != null) {
+        offlineSince = null
+        AbsLogger.info(tag, "[DL] Network available; resuming queued downloads")
+        notifyQueueChanged()
+      }
       return true
     }
     val now = System.currentTimeMillis()
-    val since = offlineSince ?: now.also { offlineSince = it }
+    val since =
+            offlineSince
+                    ?: now.also {
+                      offlineSince = it
+                      AbsLogger.info(tag, "[DL] No network; waiting up to ${MAX_OFFLINE_WAIT_MS / 60_000} min for connectivity")
+                      notifyQueueChanged()
+                    }
     if (now - since > MAX_OFFLINE_WAIT_MS) {
+      AbsLogger.error(tag, "[DL] Still offline after ${MAX_OFFLINE_WAIT_MS / 60_000} min; failing queued downloads")
       offlineSince = null
       downloadItemQueue.toList().forEach { item ->
         item.downloadItemParts
@@ -700,6 +717,8 @@ class DownloadItemManager(
     return false
   }
 
+  // Any active network with INTERNET counts as online. VALIDATED is deliberately not required:
+  // a LAN-only Wi-Fi (the usual home server setup) is never validated but can reach the server.
   private fun hasNetwork(): Boolean =
           try {
             val connectivityManager =
@@ -721,11 +740,48 @@ class DownloadItemManager(
   @Synchronized
   fun queueItemIds(): List<String> = downloadItemQueue.map { it.id }
 
+  @Synchronized
+  fun isWaitingForNetwork(): Boolean = offlineSince != null && hasWork()
+
   private fun notifyQueueChanged() {
-    clientEventEmitter.onQueueChanged(hasWork(), queueItemIds())
+    clientEventEmitter.onQueueChanged(hasWork(), queueItemIds(), isWaitingForNetwork())
+  }
+
+  /** Registers for default-network changes so transfers react to Wi-Fi/cellular loss immediately. */
+  fun registerNetworkCallback() {
+    try {
+      (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
+              .registerDefaultNetworkCallback(networkCallback)
+    } catch (e: Exception) {
+      AbsLogger.error(tag, "[DL] Could not register network callback: ${e.message}")
+    }
+  }
+
+  private fun onNetworkAvailable() {
+    synchronized(this) {
+      // Only nudge transfers that are already waiting; never start work from here otherwise.
+      if (offlineSince == null && retryNotBefore.isEmpty()) return
+      AbsLogger.info(tag, "[DL] Default network available; retrying waiting transfers now")
+      retryNotBefore.clear()
+      checkUpdateDownloadQueue()
+    }
+  }
+
+  private fun onNetworkLost() {
+    synchronized(this) {
+      if (activeCalls.isEmpty()) return
+      AbsLogger.info(tag, "[DL] Default network lost; cancelling ${activeCalls.size} active transfer(s) so they can be retried")
+      activeCalls.values.forEach(InternalDownloadManager.DownloadHandle::cancel)
+    }
   }
 
   fun destroy() {
+    try {
+      (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
+              .unregisterNetworkCallback(networkCallback)
+    } catch (e: Exception) {
+      // Not registered or already unregistered.
+    }
     activeCalls.values.forEach(InternalDownloadManager.DownloadHandle::cancel)
     activeCalls.clear()
     scope.cancel()

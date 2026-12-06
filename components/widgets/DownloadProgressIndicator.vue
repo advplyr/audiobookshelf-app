@@ -85,6 +85,7 @@ export default {
       this.$store.commit('globals/updateDownloadItemPart', itemPart)
     },
     onQueueChanged(data) {
+      this.$store.commit('globals/setDownloadsWaitingForNetwork', data.waitingForNetwork)
       // Android sends the ids still queued (including failed items), so only those stay in the store
       if (Array.isArray(data.downloadItemIds)) this.$store.commit('globals/pruneItemDownloads', data.downloadItemIds)
       else if (!data.hasWork) this.$store.commit('globals/clearItemDownloads')

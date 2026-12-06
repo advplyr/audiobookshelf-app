@@ -314,6 +314,7 @@
   "MessageDiscardProgress": "Discard Progress",
   "MessageDownloadCompleteProcessing": "Download complete. Processing...",
   "MessageDownloadFailed": "Download failed",
+  "MessageDownloadWaitingForNetwork": "Waiting for network connection...",
   "MessageDownloading": "Downloading...",
   "MessageDownloadingEpisode": "Downloading episode",
   "MessageDownloadingFile": "Downloading {0}",
