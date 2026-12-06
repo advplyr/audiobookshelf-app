@@ -1,6 +1,7 @@
 package com.audiobookshelf.app.player
 
 import android.annotation.SuppressLint
+import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import kotlin.math.roundToInt
@@ -28,6 +29,7 @@ import com.google.android.gms.cast.*
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
+import com.google.android.gms.cast.framework.media.MediaQueue
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.api.PendingResult
 import com.google.android.gms.common.api.ResultCallback
@@ -42,6 +44,8 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
   private val RENDERER_INDEX_AUDIO = 1
   private val RENDERER_INDEX_TEXT = 2
   private val PROGRESS_REPORT_PERIOD_MS: Long = 1000
+  // The queue ids come in one round trip on the LAN; after this the attach goes on without them
+  private val QUEUE_ITEMS_WAIT_MS: Long = 5000
   private val EMPTY_TRACK_SELECTION_ARRAY = TrackSelectionArray()
   private val EMPTY_TRACK_ID_ARRAY = LongArray(0)
 
@@ -60,6 +64,10 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
 
   var currentMediaItems:List<MediaItem> = mutableListOf()
   var remoteMediaClient:RemoteMediaClient? = null
+  var isSuspended: Boolean = false
+    private set
+  var onSuspendChanged: ((Boolean) -> Unit)? = null
+  var onCastSessionEnded: ((error: Int, deviceId: String?) -> Unit)? = null
   var sessionAvailabilityListener:SessionAvailabilityListener? = null
   var myCurrentTimeline: CastTimeline
   val timelineTracker: CastTimelineTracker
@@ -89,9 +97,18 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
 
   var currentPlaybackState = Player.STATE_IDLE
   var statusListener:StatusListener
+  // The media queue fetches its item ids by itself and reports them only to its own callback
+  private val mediaQueueCallback = object : MediaQueue.Callback() {
+    override fun itemsReloaded() = onMediaQueueChanged()
+    override fun mediaQueueChanged() = onMediaQueueChanged()
+  }
+  private var onQueueItemsKnown: Runnable? = null
+  private val handler = Handler(Looper.getMainLooper())
 
   val deviceInfo get() = castContext.sessionManager.currentCastSession?.castDevice.toString()
   var lastReportedPositionMs = 0L
+  private var lastItemIndex = C.INDEX_UNSET
+  private var lastPositionMs = 0L
 
   private var currentMediaItemIndex = 0
   private var pendingMediaItemRemovalPosition:PositionInfo? = null
@@ -130,6 +147,9 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     }
 
     currentMediaItems = mediaItems
+    // The position kept for an idle receiver belongs to the previous media
+    lastItemIndex = C.INDEX_UNSET
+    lastPositionMs = 0L
 
     var mediaQueueItems = mediaItems.map { toMediaQueueItem(it) }
 
@@ -148,12 +168,56 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
       setCurrentTime(startTime)
     }.build()
 
+    CastTiming.stage("LOAD_SENT items=${mediaQueueItems.size}")
     remoteMediaClient?.load(loadRequestData)?.setResultCallback {
       Log.d(tag, "Loaded cast player result ${it.status} | ${it.mediaError} | ${it.customData}")
     }
 
     Log.d(tag, "Loaded cast player request data $loadRequestData")
   }
+
+  /**
+   * Runs [cb] on the main thread once the receiver has answered a status request and, when it has
+   * media, the media queue knows its item ids, so the timeline lists the receiver's tracks.
+   */
+  fun whenReceiverStatusKnown(cb: () -> Unit) {
+    val client = remoteMediaClient ?: return cb()
+    client.requestStatus().setResultCallback {
+      Log.d(tag, "whenReceiverStatusKnown: ${it.status}, queue items ${client.mediaQueue.itemCount}")
+      if (receiverMediaRef() == null || client.mediaQueue.itemCount > 0) return@setResultCallback cb()
+      var done = false
+      val run = Runnable {
+        if (!done) {
+          done = true
+          onQueueItemsKnown = null
+          cb()
+        }
+      }
+      // A newer wait replaces this one; its timer must not run the old callback in a later session
+      onQueueItemsKnown?.let { handler.removeCallbacks(it) }
+      onQueueItemsKnown = run
+      handler.postDelayed(run, QUEUE_ITEMS_WAIT_MS)
+    }
+  }
+
+  private fun onMediaQueueChanged() {
+    updateInternalStateAndNotifyIfChanged()
+    if ((remoteMediaClient?.mediaQueue?.itemCount ?: 0) > 0) onQueueItemsKnown?.let {
+      handler.removeCallbacks(it)
+      it.run()
+    }
+  }
+
+  /** Returns what the receiver plays, or null when it has no media. */
+  fun receiverMediaRef(): CastMediaRef? {
+    val status = remoteMediaClient?.mediaStatus ?: return null
+    val mediaInfo = status.mediaInfo ?: return null
+    if (status.playerState == MediaStatus.PLAYER_STATE_IDLE) return null
+    return castMediaRefFrom(mediaInfo.customData, mediaInfo.contentId)
+  }
+
+  fun receiverIsPlaying(): Boolean =
+    remoteMediaClient?.let { it.isPlaying || it.isBuffering } == true
 
   private fun toMediaQueueItem(mediaItem: MediaItem): MediaQueueItem {
     // The MediaQueueItem you build is expected to be in the tag.
@@ -169,15 +233,18 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     if (this.remoteMediaClient != null) {
       this.remoteMediaClient?.unregisterCallback(statusListener)
       this.remoteMediaClient?.removeProgressListener(statusListener)
+      this.remoteMediaClient?.mediaQueue?.unregisterCallback(mediaQueueCallback)
     }
     this.remoteMediaClient = remoteMediaClient
     if (remoteMediaClient != null) {
+      lastItemIndex = C.INDEX_UNSET
       sessionAvailabilityListener?.let {
         it.onCastSessionAvailable()
       }
 
       remoteMediaClient.registerCallback(statusListener)
       remoteMediaClient.addProgressListener(statusListener, PROGRESS_REPORT_PERIOD_MS)
+      remoteMediaClient.mediaQueue.registerCallback(mediaQueueCallback)
       updateInternalStateAndNotifyIfChanged()
     } else {
       updateTimelineAndNotifyIfChanged()
@@ -542,6 +609,9 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
   @JvmName("setSessionAvailabilityListener1")
   fun setSessionAvailabilityListener(listener: SessionAvailabilityListener) {
     sessionAvailabilityListener = listener
+    if (remoteMediaClient != null) {
+      listener.onCastSessionAvailable()
+    }
   }
 
   override fun getApplicationLooper(): Looper {
@@ -737,6 +807,8 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
   }
 
   override fun release() {
+    handler.removeCallbacksAndMessages(null)
+    remoteMediaClient?.mediaQueue?.unregisterCallback(mediaQueueCallback)
     val sessionManager = castContext.sessionManager
     sessionManager.removeSessionManagerListener(statusListener, CastSession::class.java)
     sessionManager.endCurrentSession(false)
@@ -780,7 +852,15 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
   }
 
   override fun getCurrentPosition(): Long {
-    return remoteMediaClient?.approximateStreamPosition ?: 0L
+    val status = remoteMediaClient?.mediaStatus
+    val hasMedia = status?.mediaInfo != null && status.playerState != MediaStatus.PLAYER_STATE_IDLE
+    val itemIndex = getCurrentMediaItemIndex()
+    val positionMs = castPositionMs(hasMedia, remoteMediaClient?.approximateStreamPosition ?: 0L, itemIndex, lastItemIndex, lastPositionMs)
+    if (hasMedia) {
+      lastItemIndex = itemIndex
+      lastPositionMs = positionMs
+    }
+    return positionMs
   }
 
   override fun getBufferedPosition(): Long {
@@ -942,10 +1022,13 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
 
   inner class StatusListener() : RemoteMediaClient.Callback(), SessionManagerListener<CastSession>, RemoteMediaClient.ProgressListener {
     val TAG = "StatusListener"
+    // The SDK clears castDevice before some session ends, so keep it from the start
+    private var deviceId: String? = castContext.sessionManager.currentCastSession?.castDevice?.deviceId
 
     // RemoteMediaClient.ProgressListener implementation.
     override fun onProgressUpdated(progressMs: Long, unusedDurationMs: Long) {
       lastReportedPositionMs = progressMs
+      getCurrentPosition() // keeps the last position for a session end without a read in between
     }
 
     // RemoteMediaClient.Callback implementation.
@@ -961,6 +1044,7 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
         Log.d(TAG, "StatusListener CastPlayer PLAYER_STATE_PAUSED")
       } else if (remoteMediaClient?.playerState == MediaStatus.PLAYER_STATE_PLAYING) {
         Log.d(TAG, "StatusListener CastPlayer PLAYER_STATE_PLAYING")
+        CastTiming.stage("PLAYING")
       } else if (remoteMediaClient?.playerState == MediaStatus.PLAYER_STATE_UNKNOWN) {
         Log.d(TAG, "StatusListener CastPlayer PLAYER_STATE_UNKNOWN")
       }
@@ -982,20 +1066,36 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     // SessionManagerListener implementation.
     override fun onSessionStarted(castSession: CastSession, s: String) {
       Log.d(TAG, "StatusListener onSessionStarted")
+      CastTiming.stage("SESSION_STARTED")
+      deviceId = castSession.castDevice?.deviceId
       setRemoteMediaClient(castSession.remoteMediaClient)
     }
 
     override fun onSessionResumed(castSession: CastSession, b: Boolean) {
-      setRemoteMediaClient(castSession.remoteMediaClient)
+      Log.d(TAG, "StatusListener onSessionResumed")
+      CastTiming.stage("SESSION_RESUMED")
+      deviceId = castSession.castDevice?.deviceId
+      isSuspended = false
+      if (remoteMediaClient === castSession.remoteMediaClient) {
+        updateInternalStateAndNotifyIfChanged()
+      } else {
+        setRemoteMediaClient(castSession.remoteMediaClient)
+      }
+      onSuspendChanged?.invoke(false)
     }
 
     override fun onSessionEnded(castSession: CastSession, i: Int) {
-      Log.d(TAG, "StatusListener onSessionEnded")
+      Log.d(TAG, "StatusListener onSessionEnded error $i")
+      isSuspended = false
+      onSuspendChanged?.invoke(false)
       setRemoteMediaClient(null)
+      onCastSessionEnded?.invoke(i, deviceId)
     }
 
     override fun onSessionSuspended(castSession: CastSession, i: Int) {
-      setRemoteMediaClient(null)
+      Log.d(TAG, "StatusListener onSessionSuspended")
+      isSuspended = true
+      onSuspendChanged?.invoke(true)
     }
 
     override fun onSessionResumeFailed(castSession: CastSession, statusCode: Int) {
@@ -1003,11 +1103,14 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
         TAG,
         "Session resume failed. Error code "
           + statusCode)
+      isSuspended = false
+      onSuspendChanged?.invoke(false)
+      setRemoteMediaClient(null)
     }
 
     override fun onSessionStarting(castSession: CastSession) {
       Log.d(TAG, "StatusListener onSessionStarting")
-      // Do nothing.
+      CastTiming.stage("SESSION_STARTING")
     }
 
     override fun onSessionStartFailed(castSession: CastSession, statusCode: Int) {
@@ -1015,10 +1118,11 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
         TAG,
         ("Session start failed. Error code "
           + statusCode))
+      onCastSessionEnded?.invoke(statusCode, null)
     }
 
     override fun onSessionEnding(castSession: CastSession) {
-      // Do nothing.
+      Log.d(TAG, "StatusListener onSessionEnding")
     }
 
     override fun onSessionResuming(castSession: CastSession, s: String) {

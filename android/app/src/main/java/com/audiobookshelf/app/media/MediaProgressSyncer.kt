@@ -197,8 +197,12 @@ class MediaProgressSyncer(
     }
   }
 
-  fun seek() {
-    currentPlaybackSession?.currentTime = playerNotificationService.getCurrentTimeSeconds()
+  fun seek(currentTime: Double = playerNotificationService.getCurrentTimeSeconds()) {
+    if (isCastSuspended()) {
+      Log.d(tag, "seek: Cast session suspended, skipping")
+      return
+    }
+    currentPlaybackSession?.currentTime = currentTime
     Log.d(tag, "seek: $currentDisplayTitle, currentTime=${currentPlaybackSession?.currentTime}")
 
     if (currentPlaybackSession == null) {
@@ -223,7 +227,17 @@ class MediaProgressSyncer(
     }
   }
 
+  private fun isCastSuspended(): Boolean {
+    val castPlayer = playerNotificationService.castPlayer
+    return playerNotificationService.currentPlayer == castPlayer && castPlayer?.isSuspended == true
+  }
+
   fun sync(shouldSyncServer: Boolean, currentTime: Double, cb: (SyncResult?) -> Unit) {
+    if (isCastSuspended()) {
+      Log.d(tag, "sync: Cast session suspended, skipping sync")
+      return cb(null)
+    }
+
     if (lastSyncTime <= 0) {
       Log.e(tag, "Last sync time is not set $lastSyncTime")
       return cb(null)

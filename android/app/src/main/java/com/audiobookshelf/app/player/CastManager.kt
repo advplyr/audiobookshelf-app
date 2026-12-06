@@ -3,15 +3,12 @@ package com.audiobookshelf.app.player
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import androidx.appcompat.R
 import androidx.mediarouter.app.MediaRouteChooserDialog
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.getcapacitor.PluginCall
-import com.google.android.exoplayer2.ext.cast.SessionAvailabilityListener
 import com.google.android.gms.cast.*
 import com.google.android.gms.cast.framework.*
 import org.json.JSONObject
@@ -47,38 +44,13 @@ class CastManager constructor(val mainActivity:Activity) {
     castStateListener = null
   }
 
-  private fun switchToPlayer(useCastPlayer:Boolean) {
-    Handler(Looper.getMainLooper()).post() {
-      playerNotificationService?.switchToPlayer(useCastPlayer)
-    }
-  }
-
-  private inner class CastSessionAvailabilityListener : SessionAvailabilityListener {
-
-    /**
-     * Called when a Cast session has started and the user wishes to control playback on a
-     * remote Cast receiver rather than play audio locally.
-     */
-    override fun onCastSessionAvailable() {
-      Log.d(tag, "SessionAvailabilityListener: onCastSessionAvailable")
-      switchToPlayer(true)
-    }
-
-    /**
-     * Called when a Cast session has ended and the user wishes to control playback locally.
-     */
-    override fun onCastSessionUnavailable() {
-      Log.d(tag, "onCastSessionUnavailable")
-      switchToPlayer(false)
-    }
-  }
-
   fun requestSession(playerNotificationService: PlayerNotificationService, callback: RequestSessionCallback) {
     this.playerNotificationService = playerNotificationService
 
     mainActivity.runOnUiThread {
       val session: CastSession? = getSession()
       if (session == null) {
+        CastTiming.start()
         // show the "choose a connection" dialog
         // Add the connection listener callback
         listenForConnection(callback)
@@ -102,7 +74,10 @@ class CastManager constructor(val mainActivity:Activity) {
           builder.setTitle(it.friendlyName)
         }
         builder.setOnDismissListener { callback.onCancel() }
-        builder.setPositiveButton("Stop Casting") { _, _ -> endSession(true, null) }
+        builder.setPositiveButton("Stop Casting") { _, _ ->
+          playerNotificationService.onCastStopRequested("user stop")
+          endSession(true, null)
+        }
         builder.show()
       }
     }
@@ -301,21 +276,6 @@ class CastManager constructor(val mainActivity:Activity) {
       override fun onSessionStarted(castSession: CastSession, sessionId: String) {
         Log.d(tag, "CAST SESSION STARTED ${castSession.castDevice?.friendlyName}")
         getSessionManager()?.removeSessionManagerListener(this, CastSession::class.java)
-
-        val castContext = CastContext.getSharedInstance(mainActivity)
-
-        playerNotificationService?.let {
-          if (it.castPlayer == null) {
-            Log.d(tag, "Initializing castPlayer on session started - switch to cast player")
-            it.castPlayer = CastPlayer(castContext).apply {
-              addListener(PlayerListener(it))
-              setSessionAvailabilityListener(CastSessionAvailabilityListener())
-            }
-            switchToPlayer(true)
-          } else {
-            Log.d(tag, "castPlayer is already initialized on session started")
-          }
-        }
       }
 
       override fun onSessionStartFailed(castSession: CastSession, error: Int) {

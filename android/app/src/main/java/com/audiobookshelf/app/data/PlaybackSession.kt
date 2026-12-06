@@ -208,6 +208,7 @@ class PlaybackSession(
 
   /** Bitmap for the cover art, once resolved */
   @JsonIgnore
+  @Transient
   private var resolvedCoverBitmap: Bitmap? = null
 
   /**
@@ -379,6 +380,7 @@ class PlaybackSession(
                       setContentType(audioTrack.mimeType ?: "")
                       setMetadata(castMetadata)
                       setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
+                      setCustomData(castCustomData(id, libraryItemId, episodeId))
                     }
                     .build()
 
