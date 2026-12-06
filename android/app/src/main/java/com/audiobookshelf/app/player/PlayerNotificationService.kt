@@ -803,7 +803,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     // The queue ids did not come in time: without the timeline the receiver time is unknown
     if (decision != CastAttach.LOAD && decision != CastAttach.NONE && castPlayer.mediaItemCount == 0) {
       Log.d(tag, "switchToPlayer: cast attach $decision without receiver queue ids, load at session time")
-      reloadSession(if (decision == CastAttach.ATTACH_SAVED) saved else current, wasPlaying)
+      reloadSession(if (decision == CastAttach.ATTACH_SAVED) saved else current, wasPlaying, wasPlaying)
       return
     }
 
@@ -817,7 +817,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
                 if (isPlaying || receiverTimeMs > it.currentTimeMs) it.currentTime = receiverTimeMs / 1000.0
                 preparePlayer(it, isPlaying, null)
               }
-      CastAttach.LOAD -> reloadSession(current ?: saved, wasPlaying)
+      CastAttach.LOAD -> reloadSession(current ?: saved, wasPlaying, wasPlaying)
       CastAttach.NONE -> {}
     }
   }
@@ -990,19 +990,20 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       val generation = ++castDecisionGeneration
       castPlayer?.whenReceiverStatusKnown { joinCastReceiver(wasPlaying, generation) }
     } else {
-      reloadSession(currentPlaybackSession, wasPlaying)
+      reloadSession(currentPlaybackSession, wasPlaying, false)
     }
   }
 
-  private fun reloadSession(session: PlaybackSession?, wasPlaying: Boolean) {
+  /** [playWhenReady] false: a switch to the phone pauses, so a lost cast does not start the phone speaker. */
+  private fun reloadSession(session: PlaybackSession?, wasPlaying: Boolean, playWhenReady: Boolean) {
     session?.let {
-      Log.d(tag, "switchToPlayer: Starting new playback session ${it.displayTitle}")
-      if (wasPlaying) { // media is paused when switching players
+      Log.d(tag, "switchToPlayer: Starting new playback session ${it.displayTitle} playWhenReady=$playWhenReady")
+      if (wasPlaying && !playWhenReady) {
         clientEventEmitter?.onPlayingUpdate(false)
       }
 
       // TODO: Start a new playback session here instead of using the existing
-      preparePlayer(it, false, null)
+      preparePlayer(it, playWhenReady, null)
     }
   }
 
