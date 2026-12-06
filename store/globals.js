@@ -2,6 +2,7 @@ export const state = () => ({
   isModalOpen: false,
   itemDownloads: [],
   downloadsWaitingForNetwork: false,
+  downloadsRetrying: false,
   bookshelfListView: false,
   series: null,
   localMediaProgress: [],
@@ -146,6 +147,9 @@ export const mutations = {
   },
   setDownloadsWaitingForNetwork(state, val) {
     state.downloadsWaitingForNetwork = !!val
+  },
+  setDownloadsRetrying(state, val) {
+    state.downloadsRetrying = !!val
   },
   pruneItemDownloads(state, ids) {
     state.itemDownloads = state.itemDownloads.filter((i) => ids.includes(i.id))

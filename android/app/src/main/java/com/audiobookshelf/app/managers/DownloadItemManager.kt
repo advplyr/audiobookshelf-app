@@ -50,6 +50,9 @@ class DownloadItemManager(
           object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = onNetworkAvailable()
             override fun onLost(network: Network) = onNetworkLost()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+              if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)) onNetworkLost()
+            }
           }
   private val apiHandler = ApiHandler(context)
   private var watcherRunning = false
@@ -66,7 +69,7 @@ class DownloadItemManager(
     fun onDownloadItem(downloadItem: DownloadItem)
     fun onDownloadItemPartUpdate(downloadItemPart: DownloadItemPart)
     fun onDownloadItemComplete(jsobj: JSObject)
-    fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean)
+    fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean, retrying: Boolean)
   }
 
   interface InternalProgressCallback {
@@ -324,6 +327,11 @@ class DownloadItemManager(
                                   if (part !in currentDownloadItemParts) return
                                   part.bytesDownloaded = totalBytesWritten
                                   part.progress = progress
+                                  if (part.retryCount > 0) {
+                                    // Data is flowing again, so the earlier failures no longer count
+                                    part.retryCount = 0
+                                    notifyQueueChanged()
+                                  }
                                   part.lastUpdateTime = System.currentTimeMillis()
                                   persist(item)
                                 }
@@ -426,6 +434,7 @@ class DownloadItemManager(
     part.isMoving = false
     persist(item, force = true)
     clientEventEmitter.onDownloadItemPartUpdate(part)
+    notifyQueueChanged()
   }
 
   /** A 401 refreshes the token for this queued item's server without consuming transfer retries. */
@@ -717,15 +726,18 @@ class DownloadItemManager(
     return false
   }
 
-  // Any active network with INTERNET counts as online. VALIDATED is deliberately not required:
-  // a LAN-only Wi-Fi (the usual home server setup) is never validated but can reach the server.
+  // Any active, non-suspended network with INTERNET counts as online. VALIDATED is deliberately not
+  // required: a LAN-only Wi-Fi (the usual home server setup) is never validated but can reach the
+  // server. A SUSPENDED network (e.g. cellular with no signal) is still the "active network" to
+  // Android but cannot carry traffic, so it counts as offline.
   private fun hasNetwork(): Boolean =
           try {
             val connectivityManager =
                     context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            connectivityManager
-                    .getNetworkCapabilities(connectivityManager.activeNetwork)
-                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)?.let {
+              it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                      it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+            } == true
           } catch (e: Exception) {
             true
           }
@@ -743,8 +755,15 @@ class DownloadItemManager(
   @Synchronized
   fun isWaitingForNetwork(): Boolean = offlineSince != null && hasWork()
 
+  /** True while a transfer is between retries after a connection problem (not yet failed). */
+  @Synchronized
+  fun isRetrying(): Boolean =
+          downloadItemQueue.any { item ->
+            item.downloadItemParts.any { !it.completed && !it.failed && !it.moved && it.retryCount > 0 }
+          }
+
   private fun notifyQueueChanged() {
-    clientEventEmitter.onQueueChanged(hasWork(), queueItemIds(), isWaitingForNetwork())
+    clientEventEmitter.onQueueChanged(hasWork(), queueItemIds(), isWaitingForNetwork(), isRetrying())
   }
 
   /** Registers for default-network changes so transfers react to Wi-Fi/cellular loss immediately. */

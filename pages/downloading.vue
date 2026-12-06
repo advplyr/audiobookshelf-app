@@ -3,6 +3,7 @@
     <p class="mb-4 text-base text-fg">{{ $strings.HeaderDownloads }} ({{ downloadItemParts.length }})</p>
 
     <p v-if="waitingForNetwork" class="mb-4 text-sm text-warning">{{ $strings.MessageDownloadWaitingForNetwork }}</p>
+    <p v-else-if="retrying" class="mb-4 text-sm text-warning">{{ $strings.MessageDownloadRetrying }}</p>
 
     <div v-if="!downloadItemParts.length" class="py-6 text-center text-lg">No download item parts</div>
     <template v-for="downloadItem in downloadItems">
@@ -61,6 +62,9 @@ export default {
     },
     waitingForNetwork() {
       return this.$store.state.globals.downloadsWaitingForNetwork
+    },
+    retrying() {
+      return this.$store.state.globals.downloadsRetrying
     },
     isAndroid() {
       return this.$platform === 'android'
