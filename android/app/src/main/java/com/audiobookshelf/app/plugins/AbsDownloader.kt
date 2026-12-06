@@ -11,6 +11,7 @@ import com.audiobookshelf.app.managers.DownloadItemManager
 import com.audiobookshelf.app.services.DownloadServiceHost
 import com.fasterxml.jackson.core.json.JsonReadFeature
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -37,10 +38,13 @@ class AbsDownloader : Plugin() {
     override fun onDownloadItemComplete(jsobj:JSObject) {
       notifyListeners("onItemDownloadComplete", jsobj)
     }
-    override fun onQueueChanged(hasWork: Boolean) {
-      notifyListeners("onQueueChanged", JSObject().put("hasWork", hasWork))
+    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>) {
+      notifyListeners("onQueueChanged", queueChangedEvent(hasWork, downloadItemIds))
     }
   })
+
+  private fun queueChangedEvent(hasWork: Boolean, downloadItemIds: List<String>): JSObject =
+          JSObject().put("hasWork", hasWork).put("downloadItemIds", JSArray(downloadItemIds))
 
   override fun load() {
     mainActivity = (activity as MainActivity)
@@ -66,14 +70,44 @@ class AbsDownloader : Plugin() {
     call.resolve()
   }
 
-  /** Replays restored queue items when the frontend subscribes to download events. */
+  /** Replays restored queue items and queue state when the frontend subscribes to download events. */
   @PluginMethod(returnType = PluginMethod.RETURN_NONE)
   override fun addListener(call: PluginCall) {
     super.addListener(call)
-    if (call.getString("eventName") == "onDownloadItem" && ::downloadItemManager.isInitialized) {
-      downloadItemManager.downloadItemQueue.forEach { item ->
+    if (!::downloadItemManager.isInitialized) return
+    when (call.getString("eventName")) {
+      "onDownloadItem" -> downloadItemManager.downloadItemQueue.toList().forEach { item ->
         notifyListeners("onDownloadItem", JSObject(jacksonMapper.writeValueAsString(item)))
       }
+      "onQueueChanged" -> notifyListeners(
+              "onQueueChanged",
+              queueChangedEvent(downloadItemManager.hasWork(), downloadItemManager.queueItemIds()))
+    }
+  }
+
+  @PluginMethod
+  fun retryDownloadItem(call: PluginCall) {
+    val downloadItemId = call.getString("downloadItemId") ?: return call.reject("Missing downloadItemId")
+    DownloadServiceHost.retryExisting(mainActivity, downloadItemId) { result ->
+      when (result) {
+        DownloadServiceHost.ExistingDownloadResult.RETRIED -> call.resolve()
+        DownloadServiceHost.ExistingDownloadResult.NOT_FOUND ->
+                call.resolve(JSObject().put("error", "Download not found"))
+        DownloadServiceHost.ExistingDownloadResult.ACTIVE ->
+                call.resolve(JSObject().put("error", "Download already started for this media entity"))
+        DownloadServiceHost.ExistingDownloadResult.SERVICE_START_FAILED ->
+                call.resolve(JSObject().put("error", "Unable to start the Android download service"))
+      }
+    }
+  }
+
+  @PluginMethod
+  fun cancelDownloadItem(call: PluginCall) {
+    val downloadItemId = call.getString("downloadItemId") ?: return call.reject("Missing downloadItemId")
+    AbsLogger.info(tag, "Cancelling download $downloadItemId")
+    DownloadServiceHost.cancelItem(mainActivity, downloadItemId) { removed ->
+      if (removed) call.resolve()
+      else call.resolve(JSObject().put("error", "Download could not be cancelled right now"))
     }
   }
 

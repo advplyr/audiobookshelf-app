@@ -27,6 +27,11 @@ export const getters = {
         return i.libraryItemId == libraryItemId
       })
     },
+  // Failed once no part is still pending and at least one part failed
+  isDownloadItemFailed: () => (downloadItem) => {
+    const parts = downloadItem?.downloadItemParts || []
+    return parts.some((dip) => dip.failed) && parts.every((dip) => dip.failed || (dip.completed && dip.moved))
+  },
   getLibraryItemCoverSrc:
     (state, getters, rootState, rootGetters) =>
     (libraryItem, placeholder, raw = false) => {
@@ -137,6 +142,9 @@ export const mutations = {
   },
   clearItemDownloads(state) {
     state.itemDownloads = []
+  },
+  pruneItemDownloads(state, ids) {
+    state.itemDownloads = state.itemDownloads.filter((i) => ids.includes(i.id))
   },
   setBookshelfListView(state, val) {
     state.bookshelfListView = val

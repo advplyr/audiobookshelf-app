@@ -113,6 +113,14 @@ object DownloadServiceHost {
     }
   }
 
+  fun cancelItem(context: Context, downloadItemId: String, callback: (Boolean) -> Unit) {
+    val queue = ensure(context)
+    scope.launch {
+      restoreJob?.join()
+      callback(queue.removeDownloadItem(downloadItemId))
+    }
+  }
+
   fun cancelAll(context: Context) {
     val queue = ensure(context)
     scope.launch {
@@ -197,8 +205,8 @@ object DownloadServiceHost {
     override fun onDownloadItemComplete(jsobj: JSObject) {
       if (bridgeReady) bridgeEmitter.onDownloadItemComplete(jsobj) else deferredCompletions.add(jsobj)
     }
-    override fun onQueueChanged(hasWork: Boolean) {
-      bridgeEmitter.onQueueChanged(hasWork)
+    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>) {
+      bridgeEmitter.onQueueChanged(hasWork, downloadItemIds)
       service?.onQueueChanged(hasWork)
     }
   }
@@ -207,7 +215,7 @@ object DownloadServiceHost {
     override fun onDownloadItem(downloadItem: DownloadItem) = Unit
     override fun onDownloadItemPartUpdate(downloadItemPart: com.audiobookshelf.app.models.DownloadItemPart) = Unit
     override fun onDownloadItemComplete(jsobj: JSObject) = Unit
-    override fun onQueueChanged(hasWork: Boolean) = Unit
+    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>) = Unit
   }
 
   private const val NOTIFICATION_PREFERENCES = "download_notifications"
