@@ -542,6 +542,9 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
   @JvmName("setSessionAvailabilityListener1")
   fun setSessionAvailabilityListener(listener: SessionAvailabilityListener) {
     sessionAvailabilityListener = listener
+    if (remoteMediaClient != null) {
+      listener.onCastSessionAvailable()
+    }
   }
 
   override fun getApplicationLooper(): Looper {

@@ -42,6 +42,7 @@ import com.audiobookshelf.app.plugins.AbsLogger
 import com.audiobookshelf.app.server.ApiHandler
 import com.google.android.exoplayer2.*
 import com.google.android.exoplayer2.audio.AudioAttributes
+import com.google.android.exoplayer2.ext.cast.SessionAvailabilityListener
 import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector
 import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector.CustomActionProvider
 import com.google.android.exoplayer2.ext.mediasession.TimelineQueueNavigator
@@ -52,6 +53,9 @@ import com.google.android.exoplayer2.source.ProgressiveMediaSource
 import com.google.android.exoplayer2.source.hls.HlsMediaSource
 import com.google.android.exoplayer2.ui.PlayerNotificationManager
 import com.google.android.exoplayer2.upstream.*
+import com.google.android.gms.cast.framework.CastContext
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import java.util.*
 import kotlin.concurrent.schedule
 import kotlinx.coroutines.CoroutineScope
@@ -383,6 +387,41 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
     initializeMPlayer()
     currentPlayer = mPlayer
+
+    initCastPlayer()
+  }
+
+  private fun initCastPlayer() {
+    val statusCode = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this)
+    if (statusCode != ConnectionResult.SUCCESS) {
+      Log.w(tag, "initCastPlayer: Google Play Services not available")
+      return
+    }
+
+    val castContext =
+            try {
+              CastContext.getSharedInstance(applicationContext)
+            } catch (e: Exception) {
+              Log.e(tag, "initCastPlayer: CastContext not available", e)
+              return
+            }
+    castPlayer =
+            CastPlayer(castContext).apply {
+              addListener(PlayerListener(this@PlayerNotificationService))
+              setSessionAvailabilityListener(
+                      object : SessionAvailabilityListener {
+                        override fun onCastSessionAvailable() {
+                          Log.d(tag, "SessionAvailabilityListener: onCastSessionAvailable")
+                          Handler(Looper.getMainLooper()).post { switchToPlayer(true) }
+                        }
+
+                        override fun onCastSessionUnavailable() {
+                          Log.d(tag, "SessionAvailabilityListener: onCastSessionUnavailable")
+                          Handler(Looper.getMainLooper()).post { switchToPlayer(false) }
+                        }
+                      }
+              )
+            }
   }
 
   private fun initializeMPlayer() {
