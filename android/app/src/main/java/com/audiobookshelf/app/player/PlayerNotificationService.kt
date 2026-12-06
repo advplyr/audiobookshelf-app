@@ -495,14 +495,14 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
   private fun onCastRejoinRoute(router: MediaRouter, route: MediaRouter.RouteInfo) {
     val pending = castRejoin.pendingDeviceId() ?: return cancelCastRejoin("window expired")
-    if (CastDevice.getFromBundle(route.extras)?.deviceId != pending) return
+    val deviceId = CastDevice.getFromBundle(route.extras)?.deviceId
+    if (deviceId != pending) return
     Log.d(
             tag,
             "castRejoin: route ${route.name} enabled=${route.isEnabled} state=${route.connectionState} description=${route.description}"
     )
-    if (!route.isEnabled || !castRejoin.connectionLost) return
     val title = (currentPlaybackSession ?: DeviceManager.deviceData.lastPlaybackSession)?.displayTitle
-    if (!CastRejoin.routeShowsTitle(route.description?.toString(), title)) return
+    if (!castRejoin.shouldSelect(deviceId, route.isEnabled, route.description?.toString(), title)) return
     Log.d(tag, "castRejoin: select ${route.name}")
     castRejoin.onRejoinStarted()
     stopCastRejoinScan()

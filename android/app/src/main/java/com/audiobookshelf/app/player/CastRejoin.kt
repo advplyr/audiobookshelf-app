@@ -68,6 +68,11 @@ class CastRejoin(private val now: () -> Long) {
 
   fun pendingDeviceId(): String? = deviceId?.takeIf { now() - endedAtMs < REJOIN_WINDOW_MS }
 
+  /** True when [routeDeviceId] is the pending receiver and selecting it would rejoin our session. */
+  fun shouldSelect(routeDeviceId: String?, enabled: Boolean, description: String?, title: String?): Boolean =
+    routeDeviceId != null && routeDeviceId == pendingDeviceId() && enabled && connectionLost &&
+      routeShowsTitle(description, title)
+
   fun onRejoinStarted() {
     isRejoining = true
     selectAttempts++

@@ -130,4 +130,41 @@ class CastRejoinTest {
     rejoin.onSessionStarted()
     assertFalse(rejoin.connectionLost)
   }
+
+  private val title = "Harry Potter and the Goblet of Fire, Book 4"
+  private val ourStatus = "Casting: Harry Potter and the Goblet of Fire, Boo…"
+
+  private fun lostConnectionTo(device: String) {
+    rejoin.onSessionStarted()
+    rejoin.onConnectionLost()
+    rejoin.onSessionEnded(device)
+  }
+
+  @Test fun `pending device showing our title after a connection loss is selected`() {
+    lostConnectionTo("tv")
+    assertTrue(rejoin.shouldSelect("tv", true, ourStatus, title))
+  }
+
+  @Test fun `end from the receiver side is not selected even with our title`() {
+    rejoin.onSessionStarted()
+    rejoin.onSessionEnded("tv")
+    assertFalse(rejoin.shouldSelect("tv", true, ourStatus, title))
+  }
+
+  @Test fun `other device, disabled route or other app is not selected`() {
+    lostConnectionTo("tv")
+    assertFalse(rejoin.shouldSelect("speaker", true, ourStatus, title))
+    assertFalse(rejoin.shouldSelect(null, true, ourStatus, title))
+    assertFalse(rejoin.shouldSelect("tv", false, ourStatus, title))
+    assertFalse(rejoin.shouldSelect("tv", true, "Google Home Mini", title))
+  }
+
+  @Test fun `nothing is selected after a stop request or the window`() {
+    lostConnectionTo("tv")
+    rejoin.onStopRequested()
+    assertFalse(rejoin.shouldSelect("tv", true, ourStatus, title))
+    lostConnectionTo("tv")
+    nowMs += CastRejoin.REJOIN_WINDOW_MS
+    assertFalse(rejoin.shouldSelect("tv", true, ourStatus, title))
+  }
 }
