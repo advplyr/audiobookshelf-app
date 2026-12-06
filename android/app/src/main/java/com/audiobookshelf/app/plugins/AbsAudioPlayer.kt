@@ -95,6 +95,10 @@ class AbsAudioPlayer : Plugin() {
           emit("onMediaPlayerChanged", mediaPlayer, true)
         }
 
+        override fun onCastReconnecting(reconnecting: Boolean) {
+          emit("onCastReconnecting", reconnecting)
+        }
+
         override fun onProgressSyncFailing() {
           emit("onProgressSyncFailing", "")
         }

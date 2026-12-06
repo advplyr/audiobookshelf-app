@@ -22,7 +22,7 @@
       </div>
 
       <!-- Playback method indicator (Direct/Local/Transcode) -->
-      <p class="top-4 absolute left-0 right-0 mx-auto text-center uppercase tracking-widest text-opacity-75 z-50" :class="{ 'text-black text-opacity-75': coverBgIsLight && theme !== 'black' }" style="font-size: 10px">{{ isDirectPlayMethod ? $strings.LabelPlaybackDirect : isLocalPlayMethod ? $strings.LabelPlaybackLocal : $strings.LabelPlaybackTranscode }}</p>
+      <p class="top-4 absolute left-0 right-0 mx-auto text-center uppercase tracking-widest text-opacity-75 z-50" :class="{ 'text-black text-opacity-75': coverBgIsLight && theme !== 'black' }" style="font-size: 10px">{{ castReconnecting ? $strings.LabelCastReconnecting : isDirectPlayMethod ? $strings.LabelPlaybackDirect : isLocalPlayMethod ? $strings.LabelPlaybackLocal : $strings.LabelPlaybackTranscode }}</p>
     </div>
 
     <!-- Overall book progress bar -->
@@ -154,6 +154,7 @@ export default {
       windowWidth: 0,
       playbackSession: null,
       showChapterModal: false,
+      castReconnecting: false,
       showFullscreen: false,
       totalDuration: 0,
       currentPlaybackRate: 1,
@@ -820,6 +821,7 @@ export default {
       this.isEnded = false
       this.isLoading = false
       this.playbackSession = null
+      this.castReconnecting = false
     },
     async loadPlayerSettings() {
       const savedPlayerSettings = await this.$localStore.getPlayerSettings()
@@ -905,6 +907,9 @@ export default {
       this.$toast.error(`Playback Failed: ${errorMessage}`)
       this.endPlayback()
     },
+    onCastReconnecting(data) {
+      this.castReconnecting = !!data.value
+    },
     onPlaybackSpeedChanged(data) {
       if (!data.value || isNaN(data.value)) return
       this.currentPlaybackRate = Number(data.value)
@@ -916,6 +921,7 @@ export default {
       AbsAudioPlayer.addListener('onPlaybackSession', this.onPlaybackSession)
       AbsAudioPlayer.addListener('onPlaybackClosed', this.onPlaybackClosed)
       AbsAudioPlayer.addListener('onPlaybackFailed', this.onPlaybackFailed)
+      AbsAudioPlayer.addListener('onCastReconnecting', this.onCastReconnecting)
       AbsAudioPlayer.addListener('onPlayingUpdate', this.onPlayingUpdate)
       AbsAudioPlayer.addListener('onMetadata', this.onMetadata)
       AbsAudioPlayer.addListener('onProgressSyncFailing', this.showProgressSyncIsFailing)

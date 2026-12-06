@@ -60,6 +60,9 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
 
   var currentMediaItems:List<MediaItem> = mutableListOf()
   var remoteMediaClient:RemoteMediaClient? = null
+  var isSuspended: Boolean = false
+    private set
+  var onSuspendChanged: ((Boolean) -> Unit)? = null
   var sessionAvailabilityListener:SessionAvailabilityListener? = null
   var myCurrentTimeline: CastTimeline
   val timelineTracker: CastTimelineTracker
@@ -989,16 +992,27 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     }
 
     override fun onSessionResumed(castSession: CastSession, b: Boolean) {
-      setRemoteMediaClient(castSession.remoteMediaClient)
+      Log.d(TAG, "StatusListener onSessionResumed")
+      isSuspended = false
+      if (remoteMediaClient === castSession.remoteMediaClient) {
+        updateInternalStateAndNotifyIfChanged()
+      } else {
+        setRemoteMediaClient(castSession.remoteMediaClient)
+      }
+      onSuspendChanged?.invoke(false)
     }
 
     override fun onSessionEnded(castSession: CastSession, i: Int) {
       Log.d(TAG, "StatusListener onSessionEnded")
+      isSuspended = false
+      onSuspendChanged?.invoke(false)
       setRemoteMediaClient(null)
     }
 
     override fun onSessionSuspended(castSession: CastSession, i: Int) {
-      setRemoteMediaClient(null)
+      Log.d(TAG, "StatusListener onSessionSuspended")
+      isSuspended = true
+      onSuspendChanged?.invoke(true)
     }
 
     override fun onSessionResumeFailed(castSession: CastSession, statusCode: Int) {
@@ -1006,6 +1020,9 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
         TAG,
         "Session resume failed. Error code "
           + statusCode)
+      isSuspended = false
+      onSuspendChanged?.invoke(false)
+      setRemoteMediaClient(null)
     }
 
     override fun onSessionStarting(castSession: CastSession) {

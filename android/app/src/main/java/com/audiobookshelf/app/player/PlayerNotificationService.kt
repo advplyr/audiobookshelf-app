@@ -91,6 +91,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     fun onLocalMediaProgressUpdate(localMediaProgress: LocalMediaProgress)
     fun onPlaybackFailed(errorMessage: String)
     fun onMediaPlayerChanged(mediaPlayer: String)
+    fun onCastReconnecting(reconnecting: Boolean)
     fun onProgressSyncFailing()
     fun onProgressSyncSuccess()
     fun onNetworkMeteredChanged(isUnmetered: Boolean)
@@ -421,6 +422,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
                         }
                       }
               )
+              onSuspendChanged = { clientEventEmitter?.onCastReconnecting(it) }
             }
   }
 
