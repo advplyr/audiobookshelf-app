@@ -168,6 +168,7 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
       setCurrentTime(startTime)
     }.build()
 
+    CastTiming.stage("LOAD_SENT items=${mediaQueueItems.size}")
     remoteMediaClient?.load(loadRequestData)?.setResultCallback {
       Log.d(tag, "Loaded cast player result ${it.status} | ${it.mediaError} | ${it.customData}")
     }
@@ -1043,6 +1044,7 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
         Log.d(TAG, "StatusListener CastPlayer PLAYER_STATE_PAUSED")
       } else if (remoteMediaClient?.playerState == MediaStatus.PLAYER_STATE_PLAYING) {
         Log.d(TAG, "StatusListener CastPlayer PLAYER_STATE_PLAYING")
+        CastTiming.stage("PLAYING")
       } else if (remoteMediaClient?.playerState == MediaStatus.PLAYER_STATE_UNKNOWN) {
         Log.d(TAG, "StatusListener CastPlayer PLAYER_STATE_UNKNOWN")
       }
@@ -1064,12 +1066,14 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     // SessionManagerListener implementation.
     override fun onSessionStarted(castSession: CastSession, s: String) {
       Log.d(TAG, "StatusListener onSessionStarted")
+      CastTiming.stage("SESSION_STARTED")
       deviceId = castSession.castDevice?.deviceId
       setRemoteMediaClient(castSession.remoteMediaClient)
     }
 
     override fun onSessionResumed(castSession: CastSession, b: Boolean) {
       Log.d(TAG, "StatusListener onSessionResumed")
+      CastTiming.stage("SESSION_RESUMED")
       deviceId = castSession.castDevice?.deviceId
       isSuspended = false
       if (remoteMediaClient === castSession.remoteMediaClient) {
@@ -1106,7 +1110,7 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
 
     override fun onSessionStarting(castSession: CastSession) {
       Log.d(TAG, "StatusListener onSessionStarting")
-      // Do nothing.
+      CastTiming.stage("SESSION_STARTING")
     }
 
     override fun onSessionStartFailed(castSession: CastSession, statusCode: Int) {

@@ -505,6 +505,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     if (!castRejoin.shouldSelect(deviceId, route.isEnabled, route.description?.toString(), title)) return
     Log.d(tag, "castRejoin: select ${route.name}")
     castRejoin.onRejoinStarted()
+    CastTiming.start()
     stopCastRejoinScan()
     router.selectRoute(route)
   }
@@ -788,6 +789,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
             tag,
             "switchToPlayer: cast attach $decision receiver=$receiver current=${current?.id} saved=${saved?.id}"
     )
+    CastTiming.stage("DECIDED $decision")
 
     if (isRejoining &&
                     (rejoinCancelled || decision != CastAttach.ATTACH_CURRENT && decision != CastAttach.ATTACH_SAVED)

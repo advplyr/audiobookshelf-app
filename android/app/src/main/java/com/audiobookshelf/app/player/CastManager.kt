@@ -50,6 +50,7 @@ class CastManager constructor(val mainActivity:Activity) {
     mainActivity.runOnUiThread {
       val session: CastSession? = getSession()
       if (session == null) {
+        CastTiming.start()
         // show the "choose a connection" dialog
         // Add the connection listener callback
         listenForConnection(callback)
