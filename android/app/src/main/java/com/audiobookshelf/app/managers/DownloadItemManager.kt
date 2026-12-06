@@ -1,6 +1,9 @@
 package com.audiobookshelf.app.managers
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.StatFs
 import androidx.documentfile.provider.DocumentFile
@@ -18,6 +21,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +44,16 @@ class DownloadItemManager(
   private val lastPersistTime = mutableMapOf<String, Long>()
   private val finalizingItems = mutableSetOf<String>()
   private val refreshingServerIds = mutableSetOf<String>()
+  private val retryNotBefore = ConcurrentHashMap<String, Long>()
+  private var offlineSince: Long? = null
+  private val networkCallback =
+          object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = onNetworkAvailable()
+            override fun onLost(network: Network) = onNetworkLost()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+              if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)) onNetworkLost()
+            }
+          }
   private val apiHandler = ApiHandler(context)
   private var watcherRunning = false
   private val jacksonMapper =
@@ -55,7 +69,7 @@ class DownloadItemManager(
     fun onDownloadItem(downloadItem: DownloadItem)
     fun onDownloadItemPartUpdate(downloadItemPart: DownloadItemPart)
     fun onDownloadItemComplete(jsobj: JSObject)
-    fun onQueueChanged(hasWork: Boolean)
+    fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean, retrying: Boolean)
   }
 
   interface InternalProgressCallback {
@@ -125,15 +139,17 @@ class DownloadItemManager(
   @Synchronized
   fun retryDownloadItem(downloadItemId: String): Boolean {
     val item = downloadItemQueue.find { it.id == downloadItemId } ?: return false
-    if (item.downloadItemParts.any { it in currentDownloadItemParts }) return false
+    if (item.downloadItemParts.none { it.failed } && item.terminalFailureAt == null) return false
     if (item.isDownloadFinished) return false
     synchronized(IncompleteDownloadCleanup) {
       var resetFailed = false
-      item.downloadItemParts.filter { !it.moved }.forEach { part ->
+      val retryParts = item.downloadItemParts.filter { !it.moved && it !in currentDownloadItemParts }
+      retryParts.forEach { part ->
+        retryNotBefore.remove(part.id)
         if (!resetPartForFreshDownload(part)) resetFailed = true
       }
       if (resetFailed) {
-        item.downloadItemParts.filter { !it.moved }.forEach { it.failed = true }
+        retryParts.forEach { it.failed = true }
         persist(item, force = true)
         return false
       }
@@ -153,35 +169,56 @@ class DownloadItemManager(
     notifyQueueChanged()
   }
 
+  /** Cancels one queued item and deletes its staging data and any files it already moved. */
+  @Synchronized
+  fun removeDownloadItem(downloadItemId: String): Boolean {
+    val item = downloadItemQueue.find { it.id == downloadItemId } ?: return false
+    if (item.id in finalizingItems || item.downloadItemParts.any { it.isMoving }) return false
+    item.downloadItemParts.forEach { part ->
+      activeCalls.remove(part.id)?.cancel()
+      removeActivePart(part)
+      reservations.remove(part.destinationPath)
+      retryNotBefore.remove(part.id)
+    }
+    discardItemFiles(item)
+    downloadItemQueue.remove(item)
+    AbsLogger.info(tag, "Removed download item ${item.id}")
+    notifyQueueChanged()
+    return true
+  }
+
   @Synchronized
   fun cancelAll() {
     activeCalls.values.forEach(InternalDownloadManager.DownloadHandle::cancel)
     activeCalls.clear()
-    downloadItemQueue.forEach { item ->
-      item.downloadItemParts.forEach { part ->
-        File(part.destinationPath).delete()
-        if (part.moved && !part.reusedExistingFile && part.isInternalStorage) {
-          File(part.finalDestinationPath).delete()
-        } else if (part.moved && !part.reusedExistingFile) {
-          part.completedDestinationUri?.let { uri ->
-            try {
-              DocumentFile.fromSingleUri(context, Uri.parse(uri))?.delete()
-            } catch (e: Exception) {
-              AbsLogger.error(
-                      tag,
-                      "Could not delete cancelled SAF file ${part.filename}: ${e.message}"
-              )
-            }
+    downloadItemQueue.forEach(::discardItemFiles)
+    currentDownloadItemParts.clear()
+    reservations.clear()
+    retryNotBefore.clear()
+    downloadItemQueue.clear()
+    notifyQueueChanged()
+  }
+
+  private fun discardItemFiles(item: DownloadItem) {
+    item.downloadItemParts.forEach { part ->
+      File(part.destinationPath).delete()
+      if (part.moved && !part.reusedExistingFile && part.isInternalStorage) {
+        File(part.finalDestinationPath).delete()
+      } else if (part.moved && !part.reusedExistingFile) {
+        part.completedDestinationUri?.let { uri ->
+          try {
+            DocumentFile.fromSingleUri(context, Uri.parse(uri))?.delete()
+          } catch (e: Exception) {
+            AbsLogger.error(
+                    tag,
+                    "Could not delete cancelled SAF file ${part.filename}: ${e.message}"
+            )
           }
         }
       }
-      IncompleteDownloadCleanup.cancel(context, item.id)
-      DeviceManager.dbManager.removeDownloadItem(item.id)
     }
-    currentDownloadItemParts.clear()
-    reservations.clear()
-    downloadItemQueue.clear()
-    notifyQueueChanged()
+    IncompleteDownloadCleanup.cancel(context, item.id)
+    DeviceManager.dbManager.removeDownloadItem(item.id)
   }
 
   @Synchronized
@@ -195,6 +232,8 @@ class DownloadItemManager(
 
   @Synchronized
   private fun checkUpdateDownloadQueue() {
+    val online = updateNetworkState()
+    val now = System.currentTimeMillis()
     downloadItemQueue.toList().forEach { item ->
       var slots = MAX_SIMULTANEOUS_DOWNLOADS - currentDownloadItemParts.size
       if (slots <= 0) return@forEach
@@ -215,7 +254,11 @@ class DownloadItemManager(
               }
       slots = MAX_SIMULTANEOUS_DOWNLOADS - currentDownloadItemParts.size
       if (slots <= 0) return@forEach
-      item.getNextDownloadItemParts(slots).forEach { part ->
+      if (!online) return@forEach
+      item.getNextDownloadItemParts(item.downloadItemParts.size)
+              .filter { (retryNotBefore[it.id] ?: 0L) <= now }
+              .take(slots)
+              .forEach { part ->
         val existingFile = findSharedStorageFile(part)
         if (existingFile != null) {
           part.bytesDownloaded = existingFile.length()
@@ -284,6 +327,11 @@ class DownloadItemManager(
                                   if (part !in currentDownloadItemParts) return
                                   part.bytesDownloaded = totalBytesWritten
                                   part.progress = progress
+                                  if (part.retryCount > 0) {
+                                    // Data is flowing again, so the earlier failures no longer count
+                                    part.retryCount = 0
+                                    notifyQueueChanged()
+                                  }
                                   part.lastUpdateTime = System.currentTimeMillis()
                                   persist(item)
                                 }
@@ -364,18 +412,29 @@ class DownloadItemManager(
   @Synchronized
   private fun failOrRetry(item: DownloadItem, part: DownloadItemPart, reason: String) {
     removeActivePart(part)
-    part.retryCount += 1
     reservations.remove(part.destinationPath)
+    // Transfers that fail while offline wait for connectivity instead of spending retries.
+    val waitForNetwork = !part.completed && !hasNetwork()
+    if (!waitForNetwork) part.retryCount += 1
     if (part.retryCount > MAX_RETRIES) {
       markTerminalFailure(item, part, "$reason after $MAX_RETRIES retries")
       return
     }
+    val backoff =
+            if (waitForNetwork) 0L
+            else min(RETRY_BASE_DELAY_MS shl (part.retryCount - 1), RETRY_MAX_DELAY_MS)
+    retryNotBefore[part.id] = System.currentTimeMillis() + backoff
+    AbsLogger.info(
+            tag,
+            "$reason: ${part.filename}; ${if (waitForNetwork) "waiting for network" else "retry ${part.retryCount}/$MAX_RETRIES in ${backoff / 1000}s"}"
+    )
     part.failed = false
     part.completed = false
     part.downloadId = null
     part.isMoving = false
     persist(item, force = true)
     clientEventEmitter.onDownloadItemPartUpdate(part)
+    notifyQueueChanged()
   }
 
   /** A 401 refreshes the token for this queued item's server without consuming transfer retries. */
@@ -453,6 +512,7 @@ class DownloadItemManager(
     AbsLogger.error(tag, "$reason: ${part.filename}")
     removeActivePart(part)
     reservations.remove(part.destinationPath)
+    retryNotBefore.remove(part.id)
     part.failed = true
     part.completed = false
     part.downloadId = null
@@ -636,6 +696,52 @@ class DownloadItemManager(
     currentDownloadItemParts.remove(part)
   }
 
+  /** Tracks how long queued transfers have waited offline and fails them after the cap. */
+  private fun updateNetworkState(): Boolean {
+    if (hasNetwork()) {
+      if (offlineSince != null) {
+        offlineSince = null
+        AbsLogger.info(tag, "[DL] Network available; resuming queued downloads")
+        notifyQueueChanged()
+      }
+      return true
+    }
+    val now = System.currentTimeMillis()
+    val since =
+            offlineSince
+                    ?: now.also {
+                      offlineSince = it
+                      AbsLogger.info(tag, "[DL] No network; waiting up to ${MAX_OFFLINE_WAIT_MS / 60_000} min for connectivity")
+                      notifyQueueChanged()
+                    }
+    if (now - since > MAX_OFFLINE_WAIT_MS) {
+      AbsLogger.error(tag, "[DL] Still offline after ${MAX_OFFLINE_WAIT_MS / 60_000} min; failing queued downloads")
+      offlineSince = null
+      downloadItemQueue.toList().forEach { item ->
+        item.downloadItemParts
+                .filter { !it.completed && !it.failed && it !in currentDownloadItemParts }
+                .forEach { markTerminalFailure(item, it, "No network connection") }
+      }
+    }
+    return false
+  }
+
+  // Any active, non-suspended network with INTERNET counts as online. VALIDATED is deliberately not
+  // required: a LAN-only Wi-Fi (the usual home server setup) is never validated but can reach the
+  // server. A SUSPENDED network (e.g. cellular with no signal) is still the "active network" to
+  // Android but cannot carry traffic, so it counts as offline.
+  private fun hasNetwork(): Boolean =
+          try {
+            val connectivityManager =
+                    context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)?.let {
+              it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                      it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+            } == true
+          } catch (e: Exception) {
+            true
+          }
+
   private fun persist(item: DownloadItem, force: Boolean = false) {
     val now = System.currentTimeMillis()
     if (!force && now - (lastPersistTime[item.id] ?: 0L) < PERSIST_INTERVAL_MS) return
@@ -643,11 +749,58 @@ class DownloadItemManager(
     DeviceManager.dbManager.saveDownloadItem(item)
   }
 
+  @Synchronized
+  fun queueItemIds(): List<String> = downloadItemQueue.map { it.id }
+
+  @Synchronized
+  fun isWaitingForNetwork(): Boolean = offlineSince != null && hasWork()
+
+  /** True while a transfer is between retries after a connection problem (not yet failed). */
+  @Synchronized
+  fun isRetrying(): Boolean =
+          downloadItemQueue.any { item ->
+            item.downloadItemParts.any { !it.completed && !it.failed && !it.moved && it.retryCount > 0 }
+          }
+
   private fun notifyQueueChanged() {
-    clientEventEmitter.onQueueChanged(hasWork())
+    clientEventEmitter.onQueueChanged(hasWork(), queueItemIds(), isWaitingForNetwork(), isRetrying())
+  }
+
+  /** Registers for default-network changes so transfers react to Wi-Fi/cellular loss immediately. */
+  fun registerNetworkCallback() {
+    try {
+      (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
+              .registerDefaultNetworkCallback(networkCallback)
+    } catch (e: Exception) {
+      AbsLogger.error(tag, "[DL] Could not register network callback: ${e.message}")
+    }
+  }
+
+  private fun onNetworkAvailable() {
+    synchronized(this) {
+      // Only nudge transfers that are already waiting; never start work from here otherwise.
+      if (offlineSince == null && retryNotBefore.isEmpty()) return
+      AbsLogger.info(tag, "[DL] Default network available; retrying waiting transfers now")
+      retryNotBefore.clear()
+      checkUpdateDownloadQueue()
+    }
+  }
+
+  private fun onNetworkLost() {
+    synchronized(this) {
+      if (activeCalls.isEmpty()) return
+      AbsLogger.info(tag, "[DL] Default network lost; cancelling ${activeCalls.size} active transfer(s) so they can be retried")
+      activeCalls.values.forEach(InternalDownloadManager.DownloadHandle::cancel)
+    }
   }
 
   fun destroy() {
+    try {
+      (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager)
+              .unregisterNetworkCallback(networkCallback)
+    } catch (e: Exception) {
+      // Not registered or already unregistered.
+    }
     activeCalls.values.forEach(InternalDownloadManager.DownloadHandle::cancel)
     activeCalls.clear()
     scope.cancel()
@@ -731,17 +884,23 @@ class DownloadItemManager(
     return findSharedStorageFile(part) != null
   }
 
-  /** Resets an unmoved part when recovery crosses a service-session boundary. */
+  /**
+   * Resets an unmoved part for another attempt. A valid partial staging file is kept so the next
+   * request resumes with a Range header; an oversized one is deleted.
+   */
   private fun resetPartForFreshDownload(part: DownloadItemPart): Boolean {
     val stagingFile = File(part.destinationPath)
-    if (stagingFile.exists() && !stagingFile.delete()) {
-      AbsLogger.error(tag, "Could not delete staging file ${part.filename}")
-      part.failed = true
-      return false
+    if (stagingFile.exists() && part.fileSize > 0L && stagingFile.length() > part.fileSize) {
+      if (!stagingFile.delete()) {
+        AbsLogger.error(tag, "Could not delete staging file ${part.filename}")
+        part.failed = true
+        return false
+      }
     }
+    val keptBytes = stagingFile.takeIf(File::exists)?.length() ?: 0L
     part.completed = false
-    part.bytesDownloaded = 0L
-    part.progress = 0L
+    part.bytesDownloaded = keptBytes
+    part.progress = if (part.fileSize > 0L) (keptBytes * 100L) / part.fileSize else 0L
     part.failed = false
     part.isMoving = false
     part.downloadId = null
@@ -785,7 +944,10 @@ class DownloadItemManager(
     const val MAX_SIMULTANEOUS_DOWNLOADS = 3
     const val WATCH_INTERVAL_MS = 1_000L
     const val STALL_TIMEOUT_MS = 60_000L
-    const val MAX_RETRIES = 5
+    const val MAX_RETRIES = 8
+    const val RETRY_BASE_DELAY_MS = 2_000L
+    const val RETRY_MAX_DELAY_MS = 60_000L
+    const val MAX_OFFLINE_WAIT_MS = 30L * 60L * 1000L
     const val MAX_AUTH_RETRIES = 2
     const val PERSIST_INTERVAL_MS = 2_000L
     const val MIN_FREE_SPACE_BYTES = 100L * 1024L * 1024L
