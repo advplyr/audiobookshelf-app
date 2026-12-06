@@ -39,6 +39,15 @@ class CastAttachTest {
       decideCastAttach(CastMediaRef(null, null, null), CastMediaRef(null, null, null), null)
     )
 
+  @Test fun `position follows the receiver while it has media`() =
+    assertEquals(5_000L, castPositionMs(true, 5_000L, 6, 6, 280_000L))
+
+  @Test fun `position keeps the last one when the media is gone`() =
+    assertEquals(280_000L, castPositionMs(false, 0L, 6, 6, 280_000L))
+
+  @Test fun `position does not carry over to another item`() =
+    assertEquals(0L, castPositionMs(false, 0L, 7, 6, 280_000L))
+
   @Test fun `session id from direct play url`() =
     assertEquals("abc", sessionIdFromContentId("https://h/public/session/abc/track/3"))
 

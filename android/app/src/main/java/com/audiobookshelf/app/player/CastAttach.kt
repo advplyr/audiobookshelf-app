@@ -42,3 +42,10 @@ fun decideCastAttach(
   val known = current ?: saved
   return if (known != null) CastAttach.LOAD else CastAttach.NONE
 }
+
+/**
+ * The receiver reports position 0 once its media is gone (a stop or a session end). Then keep the
+ * last position of the same item, so the book time does not fall back to the start of the track.
+ */
+fun castPositionMs(hasMedia: Boolean, positionMs: Long, itemIndex: Int, lastItemIndex: Int, lastPositionMs: Long): Long =
+  if (hasMedia || itemIndex != lastItemIndex) positionMs else lastPositionMs

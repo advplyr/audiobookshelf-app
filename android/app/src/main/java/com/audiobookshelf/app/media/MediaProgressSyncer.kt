@@ -197,12 +197,12 @@ class MediaProgressSyncer(
     }
   }
 
-  fun seek() {
+  fun seek(currentTime: Double = playerNotificationService.getCurrentTimeSeconds()) {
     if (isCastSuspended()) {
       Log.d(tag, "seek: Cast session suspended, skipping")
       return
     }
-    currentPlaybackSession?.currentTime = playerNotificationService.getCurrentTimeSeconds()
+    currentPlaybackSession?.currentTime = currentTime
     Log.d(tag, "seek: $currentDisplayTitle, currentTime=${currentPlaybackSession?.currentTime}")
 
     if (currentPlaybackSession == null) {
