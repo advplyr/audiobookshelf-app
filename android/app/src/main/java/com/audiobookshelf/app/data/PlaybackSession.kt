@@ -208,6 +208,7 @@ class PlaybackSession(
 
   /** Bitmap for the cover art, once resolved */
   @JsonIgnore
+  @Transient
   private var resolvedCoverBitmap: Bitmap? = null
 
   /**
