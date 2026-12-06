@@ -401,6 +401,8 @@ class AbsAudioPlayer : Plugin() {
   @PluginMethod
   fun closePlayback(call: PluginCall) {
     Handler(Looper.getMainLooper()).post {
+      // An error close keeps a pending rejoin; only the user's close ends it
+      playerNotificationService.cancelCastRejoin("playback closed by user")
       playerNotificationService.closePlayback()
       call.resolve()
     }

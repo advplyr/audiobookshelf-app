@@ -67,6 +67,7 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
   var isSuspended: Boolean = false
     private set
   var onSuspendChanged: ((Boolean) -> Unit)? = null
+  var onCastSessionEnded: ((error: Int, deviceId: String?) -> Unit)? = null
   var sessionAvailabilityListener:SessionAvailabilityListener? = null
   var myCurrentTimeline: CastTimeline
   val timelineTracker: CastTimelineTracker
@@ -1026,6 +1027,8 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
 
   inner class StatusListener() : RemoteMediaClient.Callback(), SessionManagerListener<CastSession>, RemoteMediaClient.ProgressListener {
     val TAG = "StatusListener"
+    // The SDK clears castDevice before some session ends, so keep it from the start
+    private var deviceId: String? = castContext.sessionManager.currentCastSession?.castDevice?.deviceId
 
     // RemoteMediaClient.ProgressListener implementation.
     override fun onProgressUpdated(progressMs: Long, unusedDurationMs: Long) {
@@ -1067,11 +1070,13 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     // SessionManagerListener implementation.
     override fun onSessionStarted(castSession: CastSession, s: String) {
       Log.d(TAG, "StatusListener onSessionStarted")
+      deviceId = castSession.castDevice?.deviceId
       setRemoteMediaClient(castSession.remoteMediaClient)
     }
 
     override fun onSessionResumed(castSession: CastSession, b: Boolean) {
       Log.d(TAG, "StatusListener onSessionResumed")
+      deviceId = castSession.castDevice?.deviceId
       isSuspended = false
       if (remoteMediaClient === castSession.remoteMediaClient) {
         updateInternalStateAndNotifyIfChanged()
@@ -1082,10 +1087,11 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     }
 
     override fun onSessionEnded(castSession: CastSession, i: Int) {
-      Log.d(TAG, "StatusListener onSessionEnded")
+      Log.d(TAG, "StatusListener onSessionEnded error $i")
       isSuspended = false
       onSuspendChanged?.invoke(false)
       setRemoteMediaClient(null)
+      onCastSessionEnded?.invoke(i, deviceId)
     }
 
     override fun onSessionSuspended(castSession: CastSession, i: Int) {
@@ -1114,10 +1120,11 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
         TAG,
         ("Session start failed. Error code "
           + statusCode))
+      onCastSessionEnded?.invoke(statusCode, null)
     }
 
     override fun onSessionEnding(castSession: CastSession) {
-      // Do nothing.
+      Log.d(TAG, "StatusListener onSessionEnding")
     }
 
     override fun onSessionResuming(castSession: CastSession, s: String) {

@@ -73,7 +73,10 @@ class CastManager constructor(val mainActivity:Activity) {
           builder.setTitle(it.friendlyName)
         }
         builder.setOnDismissListener { callback.onCancel() }
-        builder.setPositiveButton("Stop Casting") { _, _ -> endSession(true, null) }
+        builder.setPositiveButton("Stop Casting") { _, _ ->
+          playerNotificationService.onCastStopRequested("user stop")
+          endSession(true, null)
+        }
         builder.show()
       }
     }
