@@ -30,6 +30,10 @@ class DbManager {
     Paper.book("device").write("data", deviceData)
   }
 
+  // Changes whenever a local library item is saved or removed, for callers that keep a lookup result
+  @Volatile var localLibraryItemsVersion = 0
+    private set
+
   fun getLocalLibraryItems(mediaType: String? = null): MutableList<LocalLibraryItem> {
     val localLibraryItems: MutableList<LocalLibraryItem> = mutableListOf()
     Paper.book("localLibraryItems").allKeys.forEach {
@@ -73,14 +77,17 @@ class DbManager {
 
   fun removeLocalLibraryItem(localLibraryItemId: String) {
     Paper.book("localLibraryItems").delete(localLibraryItemId)
+    localLibraryItemsVersion++
   }
 
   fun saveLocalLibraryItems(localLibraryItems: List<LocalLibraryItem>) {
     localLibraryItems.map { Paper.book("localLibraryItems").write(it.id, it) }
+    localLibraryItemsVersion++
   }
 
   fun saveLocalLibraryItem(localLibraryItem: LocalLibraryItem) {
     Paper.book("localLibraryItems").write(localLibraryItem.id, localLibraryItem)
+    localLibraryItemsVersion++
   }
 
   fun saveLocalFolder(localFolder: LocalFolder) {
@@ -102,6 +109,7 @@ class DbManager {
   fun removeLocalFolder(folderId: String) {
     val localLibraryItems = getLocalLibraryItemsInFolder(folderId)
     localLibraryItems.forEach { Paper.book("localLibraryItems").delete(it.id) }
+    localLibraryItemsVersion++
     Paper.book("localFolders").delete(folderId)
   }
 
