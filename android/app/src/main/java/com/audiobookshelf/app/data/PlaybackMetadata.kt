@@ -7,5 +7,11 @@ enum class PlayerState {
 data class PlaybackMetadata(
   val duration:Double,
   val currentTime:Double,
-  val playerState:PlayerState
+  val playerState:PlayerState,
+  val cacheStatus: StreamingCacheStatus? = null
+)
+
+data class StreamingCacheStatus(
+  val cachedAheadSeconds: Long?,
+  val networkAvailable: Boolean
 )
