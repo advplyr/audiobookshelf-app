@@ -17,6 +17,7 @@
 <script>
 import { CapacitorHttp } from '@capacitor/core'
 import { AbsLogger } from '@/plugins/capacitor'
+import { shouldUpdatePausedPlayerTime } from '@/utils/progressSync'
 
 export default {
   data() {
@@ -262,15 +263,31 @@ export default {
       const mediaProgressId = payload.id
       const itemLabel = `${prog.libraryItemId}${prog.episodeId ? ` episodeId: ${prog.episodeId}` : ''}`
 
+      // Get local media progress if exists
+      let localProg = null
+      try {
+        localProg = await this.$db.getLocalMediaProgressForServerItem({ libraryItemId: prog.libraryItemId, episodeId: prog.episodeId })
+      } catch (error) {
+        console.error('[default] userMediaProgressUpdate: Failed to get local media progress', error)
+      }
+
       // Check if this media item is currently open in the player, paused, and this progress update is coming from a different session
-      const isMediaOpenInPlayer = this.$store.getters['getIsMediaStreaming'](prog.libraryItemId, prog.episodeId)
-      if (isMediaOpenInPlayer && this.$store.getters['getCurrentPlaybackSessionId'] !== payload.sessionId && !this.$store.state.playerIsPlaying) {
+      // Updates that are not newer than the local media progress are ignored (e.g. an older local session from this device being synced)
+      // For a streamed item, updates older than the start of the open session are ignored (e.g. a previous session of this device)
+      const currentSession = this.$store.state.currentPlaybackSession
+      const shouldUpdatePlayerTime = shouldUpdatePausedPlayerTime({
+        isMediaOpenInPlayer: this.$store.getters['getIsMediaStreaming'](prog.libraryItemId, prog.episodeId),
+        isPlaying: this.$store.state.playerIsPlaying,
+        currentSessionId: this.$store.getters['getCurrentPlaybackSessionId'],
+        currentSessionStartedAt: this.$store.getters['getIsCurrentSessionLocal'] ? null : currentSession?.startedAt || null,
+        eventSessionId: payload.sessionId,
+        serverProgress: prog,
+        localProgress: localProg?.id ? localProg : null
+      })
+      if (shouldUpdatePlayerTime) {
         await AbsLogger.info({ tag: 'default', message: `userMediaProgressUpdate: Updating paused player playback time to ${payload.data.currentTime} (${itemLabel}, mediaProgressId: ${mediaProgressId})` })
         this.$eventBus.$emit('playback-time-update', payload.data.currentTime)
       }
-
-      // Get local media progress if exists
-      const localProg = await this.$db.getLocalMediaProgressForServerItem({ libraryItemId: prog.libraryItemId, episodeId: prog.episodeId })
 
       let newLocalMediaProgress = null
       // Progress update is more recent then local progress
