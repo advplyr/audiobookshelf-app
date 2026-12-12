@@ -273,10 +273,13 @@ export default {
 
       // Check if this media item is currently open in the player, paused, and this progress update is coming from a different session
       // Updates that are not newer than the local media progress are ignored (e.g. an older local session from this device being synced)
+      // For a streamed item, updates older than the start of the open session are ignored (e.g. a previous session of this device)
+      const currentSession = this.$store.state.currentPlaybackSession
       const shouldUpdatePlayerTime = shouldUpdatePausedPlayerTime({
         isMediaOpenInPlayer: this.$store.getters['getIsMediaStreaming'](prog.libraryItemId, prog.episodeId),
         isPlaying: this.$store.state.playerIsPlaying,
         currentSessionId: this.$store.getters['getCurrentPlaybackSessionId'],
+        currentSessionStartedAt: this.$store.getters['getIsCurrentSessionLocal'] ? null : currentSession?.startedAt || null,
         eventSessionId: payload.sessionId,
         serverProgress: prog,
         localProgress: localProg?.id ? localProg : null
