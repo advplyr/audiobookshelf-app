@@ -59,8 +59,9 @@
               <span class="material-symbols text-2xl">auto_stories</span>
               <span v-if="!showPlay" class="px-2 text-base">{{ $strings.ButtonRead }} {{ ebookFormat }}</span>
             </ui-btn>
-            <ui-btn v-if="showDownload" :color="downloadItem ? 'warning' : 'primary'" class="flex items-center justify-center mx-1" :padding-x="2" @click="downloadClick">
-              <span class="material-symbols text-2xl" :class="downloadItem || startingDownload ? 'animate-pulse' : ''">{{ downloadItem || startingDownload ? 'downloading' : 'download' }}</span>
+            <ui-btn v-if="showDownload" :color="downloadFailed ? 'error' : downloadItem ? 'warning' : 'primary'" class="flex items-center justify-center mx-1" :padding-x="2" @click="downloadClick">
+              <span v-if="downloadFailed" class="material-symbols text-2xl">refresh</span>
+              <span v-else class="material-symbols text-2xl" :class="downloadItem || startingDownload ? 'animate-pulse' : ''">{{ downloadItem || startingDownload ? 'downloading' : 'download' }}</span>
             </ui-btn>
             <ui-btn color="primary" class="flex items-center justify-center mx-1" :padding-x="2" @click="moreButtonPress">
               <span class="material-symbols text-2xl">more_vert</span>
@@ -79,7 +80,10 @@
         </div>
 
         <div v-if="downloadItem" class="py-3">
-          <p v-if="downloadItem.itemProgress == 1" class="text-center text-lg">{{ $strings.MessageDownloadCompleteProcessing }}</p>
+          <p v-if="downloadFailed" class="text-center text-lg text-error">{{ $strings.MessageDownloadFailed }} ({{ Math.round(downloadItem.itemProgress * 100) }}%)</p>
+          <p v-else-if="downloadsWaitingForNetwork" class="text-center text-lg text-warning">{{ $strings.MessageDownloadWaitingForNetwork }} ({{ Math.round(downloadItem.itemProgress * 100) }}%)</p>
+          <p v-else-if="downloadsRetrying" class="text-center text-lg text-warning">{{ $strings.MessageDownloadRetrying }} ({{ Math.round(downloadItem.itemProgress * 100) }}%)</p>
+          <p v-else-if="downloadItem.itemProgress == 1" class="text-center text-lg">{{ $strings.MessageDownloadCompleteProcessing }}</p>
           <p v-else class="text-center text-lg">{{ $strings.MessageDownloading }} ({{ Math.round(downloadItem.itemProgress * 100) }}%)</p>
         </div>
 
@@ -468,6 +472,16 @@ export default {
     downloadItem() {
       return this.$store.getters['globals/getDownloadItem'](this.libraryItemId)
     },
+    downloadsRetrying() {
+      return this.$store.state.globals.downloadsRetrying
+    },
+    downloadsWaitingForNetwork() {
+      return this.$store.state.globals.downloadsWaitingForNetwork
+    },
+    downloadFailed() {
+      // Retry is Android-only (the iOS downloader has no retry method)
+      return !this.isIos && !!this.downloadItem && this.$store.getters['globals/isDownloadItemFailed'](this.downloadItem)
+    },
     episodes() {
       return this.media.episodes || []
     },
@@ -611,7 +625,7 @@ export default {
       this.download(localFolder)
     },
     async downloadClick() {
-      if (this.downloadItem || this.startingDownload) return
+      if (this.startingDownload || (this.downloadItem && !this.downloadFailed)) return
 
       const hasPermission = await this.checkCellularPermission('download')
       if (!hasPermission) return
@@ -622,7 +636,9 @@ export default {
       }, 1000)
 
       await this.$hapticsImpact()
-      if (this.isIos) {
+      if (this.downloadFailed) {
+        this.retryDownload()
+      } else if (this.isIos) {
         // no local folders on iOS
         this.startDownload()
       } else {
@@ -676,6 +692,10 @@ export default {
       if (value) {
         this.startDownload(localFolder)
       }
+    },
+    async retryDownload() {
+      const retryRes = await AbsDownloader.retryDownloadItem({ downloadItemId: this.downloadItem.id })
+      if (retryRes?.error) this.$toast.error(retryRes.error)
     },
     async startDownload(localFolder = null) {
       const payload = {
