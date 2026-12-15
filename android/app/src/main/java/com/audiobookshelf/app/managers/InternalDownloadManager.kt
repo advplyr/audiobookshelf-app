@@ -18,7 +18,9 @@ class InternalDownloadManager(
         private val destinationFile: File,
         private val expectedSize: Long,
         private val progressCallback: DownloadItemManager.InternalProgressCallback,
-        private val hasAvailableSpace: () -> Boolean
+        private val hasAvailableSpace: () -> Boolean,
+        private val resumeEtag: String? = null,
+        private val resumeLastModified: String? = null
 ) {
   private val tag = "InternalDownloadManager"
 
@@ -29,12 +31,26 @@ class InternalDownloadManager(
   private class ActiveDownloadHandle : DownloadHandle {
     private val cancelled = AtomicBoolean(false)
     private val activeCall = AtomicReference<Call?>()
+    val isCancelled get() = cancelled.get()
 
     fun setCall(call: Call) {
       activeCall.set(call)
       if (cancelled.get()) call.cancel()
     }
 
+    @Synchronized
+    fun openOutput(file: File, append: Boolean): FileOutputStream {
+      if (isCancelled) throw IOException("Download cancelled")
+      return FileOutputStream(file, append)
+    }
+
+    @Synchronized
+    fun write(output: FileOutputStream, bytes: ByteArray, count: Int) {
+      if (isCancelled) throw IOException("Download cancelled")
+      output.write(bytes, 0, count)
+    }
+
+    @Synchronized
     override fun cancel() {
       cancelled.set(true)
       activeCall.get()?.cancel()
@@ -60,7 +76,8 @@ class InternalDownloadManager(
           handle: ActiveDownloadHandle,
           allowRestart: Boolean
   ) {
-    var existingBytes = destinationFile.takeIf { it.exists() }?.length() ?: 0L
+    val ifRange = resumeEtag?.takeIf { it.startsWith('"') } ?: resumeLastModified
+    val existingBytes = if (allowRestart && ifRange != null) destinationFile.length() else 0L
     AbsLogger.info(
             tag,
             "Starting ${if (existingBytes > 0L) "resumed" else "new"} download for ${destinationFile.name} at byte $existingBytes")
@@ -69,7 +86,12 @@ class InternalDownloadManager(
                     .url(url)
                     .addHeader("Accept-Encoding", "identity")
                     .addHeader("Authorization", "Bearer $token")
-                    .apply { if (existingBytes > 0L) header("Range", "bytes=$existingBytes-") }
+                    .apply {
+                      if (existingBytes > 0L && ifRange != null) {
+                        header("Range", "bytes=$existingBytes-")
+                        header("If-Range", ifRange)
+                      }
+                    }
                     .build()
     val call = client.newCall(request)
     handle.setCall(call)
@@ -83,34 +105,42 @@ class InternalDownloadManager(
               override fun onResponse(call: Call, response: Response) {
                 response.use {
                   try {
+                    if (handle.isCancelled) throw IOException("Download cancelled")
                     if (response.code == 401) {
                       AbsLogger.error(tag, "Download unauthorized (401) for ${destinationFile.name}")
                       progressCallback.onAuthError()
                       return
                     }
-                    if (response.code == 416) {
+                    val responseEtag = response.header("ETag")
+                    val responseLastModified = response.header("Last-Modified")
+                    val sameFile = ifRange != null &&
+                            (resumeEtag == null || resumeEtag == responseEtag) &&
+                            (ifRange == resumeEtag || ifRange == responseLastModified)
+                    if (existingBytes > 0L && response.code == 416) {
                       val serverSize =
                               response.header("Content-Range")
                                       ?.removePrefix("bytes */")
                                       ?.toLongOrNull()
-                      if (serverSize != null) progressCallback.onSizeResolved(serverSize)
-                      if (serverSize != null && existingBytes == serverSize) {
+                      if (sameFile && serverSize != null && existingBytes == serverSize) {
+                        progressCallback.onSizeResolved(serverSize)
                         progressCallback.onProgress(existingBytes, 100L)
                         AbsLogger.info(tag, "Download completed for ${destinationFile.name} ($existingBytes bytes)")
                         progressCallback.onComplete(false)
-                      } else if (allowRestart && destinationFile.delete()) {
+                      } else {
                         AbsLogger.info(tag, "Restarting stale range from byte zero for ${destinationFile.name}")
                         startRequest(url, token, handle, allowRestart = false)
-                      } else {
-                        AbsLogger.error(tag, "Could not recover invalid range for ${destinationFile.name} at byte $existingBytes")
-                        progressCallback.onComplete(true)
                       }
                       return
                     }
                     val append =
                             existingBytes > 0L &&
-                                    response.code == 206 &&
+                                    response.code == 206 && sameFile &&
                                     hasExpectedRange(response, existingBytes)
+                    if (response.code == 206 && !append) {
+                      if (existingBytes > 0L) startRequest(url, token, handle, allowRestart = false)
+                      else progressCallback.onComplete(true)
+                      return
+                    }
                     if (existingBytes > 0L && !append && response.code != 200) {
                       AbsLogger.error(
                               tag,
@@ -134,7 +164,8 @@ class InternalDownloadManager(
                     val totalLength =
                             serverSize ?: if (expectedSize > 0L) expectedSize else 0L
 
-                    FileOutputStream(destinationFile, append).use { output ->
+                    handle.openOutput(destinationFile, append).use { output ->
+                      if (!append) progressCallback.onRepresentationChanged(responseEtag, responseLastModified)
                       response.body!!.byteStream().use { input ->
                         val buffer = ByteArray(CHUNK_SIZE)
                         var totalBytes = startingBytes
@@ -143,7 +174,7 @@ class InternalDownloadManager(
                           if (read < 0) break
                           if (!hasAvailableSpace())
                                   throw IOException("Download paused to preserve free storage")
-                          output.write(buffer, 0, read)
+                          handle.write(output, buffer, read)
                           totalBytes += read
                           val progress =
                                   if (totalLength > 0L) (totalBytes * 100L) / totalLength else 0L

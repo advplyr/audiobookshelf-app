@@ -315,7 +315,7 @@
   "MessageDownloadCompleteProcessing": "Download complete. Processing...",
   "MessageDownloadFailed": "Download failed",
   "MessageDownloadRetrying": "Connection problem. Retrying...",
-  "MessageDownloadWaitingForNetwork": "Waiting for network connection...",
+  "MessageDownloadWaitingForNetwork": "Waiting for an available or allowed network...",
   "MessageDownloading": "Downloading...",
   "MessageDownloadingEpisode": "Downloading episode",
   "MessageDownloadingFile": "Downloading {0}",

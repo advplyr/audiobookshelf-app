@@ -44,8 +44,10 @@
 <script>
 import { Dialog } from '@capacitor/dialog'
 import { AbsDownloader } from '@/plugins/capacitor'
+import cellularPermissionHelpers from '@/mixins/cellularPermissionHelpers'
 
 export default {
+  mixins: [cellularPermissionHelpers],
   data() {
     return {
       processingIds: {}
@@ -75,10 +77,14 @@ export default {
       return this.$store.getters['globals/isDownloadItemFailed'](downloadItem)
     },
     async retryClick(downloadItem) {
+      if (!(await this.checkCellularPermission('download'))) return
       this.$set(this.processingIds, downloadItem.id, true)
-      const res = await AbsDownloader.retryDownloadItem({ downloadItemId: downloadItem.id })
-      this.$delete(this.processingIds, downloadItem.id)
-      if (res?.error) this.$toast.error(res.error)
+      try {
+        const res = await AbsDownloader.retryDownloadItem({ downloadItemId: downloadItem.id })
+        if (res?.error) this.$toast.error(res.error)
+      } finally {
+        this.$delete(this.processingIds, downloadItem.id)
+      }
     },
     async removeClick(downloadItem) {
       if (!this.isFailed(downloadItem)) {
