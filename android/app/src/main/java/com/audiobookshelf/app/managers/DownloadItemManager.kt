@@ -818,7 +818,7 @@ class DownloadItemManager(
   private fun onNetworkAvailable() {
     synchronized(this) {
       // Only nudge transfers that are already waiting; never start work from here otherwise.
-      if (offlineSince == null && retryNotBefore.isEmpty() && !watcherRunning) return
+      if (offlineSince == null && retryNotBefore.isEmpty()) return
       AbsLogger.info(tag, "[DL] Default network available; retrying waiting transfers now")
       retryNotBefore.clear()
       checkUpdateDownloadQueue()

@@ -121,8 +121,12 @@ class InternalDownloadManager(
                               response.header("Content-Range")
                                       ?.removePrefix("bytes */")
                                       ?.toLongOrNull()
-                      if (sameFile && serverSize != null && existingBytes == serverSize) {
-                        progressCallback.onSizeResolved(serverSize)
+                      // A 416 to an If-Range request often carries no ETag/Last-Modified; the
+                      // conditional request itself already matched, so trust the size alone.
+                      val noValidators = responseEtag == null && responseLastModified == null
+                      val knownSize = serverSize ?: expectedSize.takeIf { it > 0L }
+                      if ((sameFile || noValidators) && knownSize != null && existingBytes == knownSize) {
+                        progressCallback.onSizeResolved(knownSize)
                         progressCallback.onProgress(existingBytes, 100L)
                         AbsLogger.info(tag, "Download completed for ${destinationFile.name} ($existingBytes bytes)")
                         progressCallback.onComplete(false)
