@@ -1,6 +1,8 @@
 package com.audiobookshelf.app.managers
 
+import android.app.UiModeManager
 import android.content.Context
+import android.content.res.Configuration
 import android.media.MediaPlayer
 import android.os.*
 import android.util.Log
@@ -28,6 +30,13 @@ constructor(private val playerNotificationService: PlayerNotificationService) {
   private var isAutoSleepTimer: Boolean = false // When timer was auto-set
   private var autoTimerDisabled: Boolean = false // Disable until out of auto timer period
   private var sleepTimerSessionId: String = ""
+
+  // Persisted length of the last manual sleep timer (0 = end of chapter) used to restart the
+  // timer on every play while the "keep sleep timer armed" setting is enabled
+  private val armedSleepTimerPrefs by lazy {
+    playerNotificationService.getSharedPreferences("SleepTimerManager", Context.MODE_PRIVATE)
+  }
+  private val armedSleepTimerLengthKey = "armedSleepTimerLength"
 
   /**
    * Gets the current time from the player notification service.
@@ -206,12 +215,70 @@ constructor(private val playerNotificationService: PlayerNotificationService) {
   fun setManualSleepTimer(playbackSessionId: String, time: Long, isChapterTime: Boolean): Boolean {
     sleepTimerSessionId = playbackSessionId
     isAutoSleepTimer = false
+    val length = if (isChapterTime) 0L else time
     if (isChapterTime) {
       Log.d(tag, "Setting manual sleep timer for end of chapter")
-      return setSleepTimer(0L)
     } else {
       Log.d(tag, "Setting manual sleep timer for $time")
-      return setSleepTimer(time)
+    }
+    val success = setSleepTimer(length)
+    if (success) armSleepTimer(length)
+    return success
+  }
+
+  /** Whether the "keep sleep timer armed" setting is enabled. */
+  private fun isKeepSleepTimerArmedEnabled(): Boolean {
+    return DeviceManager.deviceData.deviceSettings?.keepSleepTimerArmed == true
+  }
+
+  /**
+   * Gets the armed sleep timer length.
+   * @return Long? - the armed length in milliseconds (0 = end of chapter), or null if no sleep timer is armed.
+   */
+  private fun getArmedSleepTimerLength(): Long? {
+    if (!isKeepSleepTimerArmedEnabled()) return null
+    val length = armedSleepTimerPrefs.getLong(armedSleepTimerLengthKey, -1L)
+    return if (length >= 0L) length else null
+  }
+
+  /** Remembers the sleep timer length so it is restarted on every play until canceled. */
+  private fun armSleepTimer(length: Long) {
+    if (!isKeepSleepTimerArmedEnabled()) return
+    armedSleepTimerPrefs.edit().putLong(armedSleepTimerLengthKey, length).apply()
+  }
+
+  /** Forgets the armed sleep timer. */
+  private fun disarmSleepTimer() {
+    armedSleepTimerPrefs.edit().remove(armedSleepTimerLengthKey).apply()
+  }
+
+  /**
+   * Whether a sleep timer is armed (setting enabled and a manual timer was set and not canceled).
+   * @return Boolean - true if the sleep timer will be started on the next play.
+   */
+  fun getIsSleepTimerArmed(): Boolean {
+    return getArmedSleepTimerLength() != null
+  }
+
+  /** Whether the device is in car mode (e.g. connected to Android Auto). */
+  private fun isInCarMode(): Boolean {
+    val uiModeManager = playerNotificationService.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    return uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_CAR
+  }
+
+  /** Starts the armed sleep timer if one is armed and no sleep timer is running. */
+  private fun startArmedSleepTimer() {
+    if (sleepTimerRunning) return
+    val length = getArmedSleepTimerLength() ?: return
+    if (isInCarMode()) {
+      Log.d(tag, "Not starting armed sleep timer while in car mode")
+      return
+    }
+    Log.d(tag, "Starting armed sleep timer for $length ms")
+    isAutoSleepTimer = false
+    sleepTimerFinishedAt = 0L
+    if (!setSleepTimer(length)) {
+      Log.w(tag, "Failed to start armed sleep timer")
     }
   }
 
@@ -243,6 +310,9 @@ constructor(private val playerNotificationService: PlayerNotificationService) {
       autoTimerDisabled = true
     }
 
+    disarmSleepTimer()
+    // Prevent the wake-up grace period from restarting a canceled timer on the next play
+    sleepTimerFinishedAt = 0L
     clearSleepTimer()
     playerNotificationService.clientEventEmitter?.onSleepTimerSet(0, false)
   }
@@ -361,6 +431,7 @@ constructor(private val playerNotificationService: PlayerNotificationService) {
       if (sleepTimerLength == 1000L) {
         Log.d(tag, "Sleep timer cleared by manually subtracting time, clearing sleep timer")
         sleepTimerFinishedAt = 0L
+        disarmSleepTimer()
         return
       }
 
@@ -524,6 +595,9 @@ constructor(private val playerNotificationService: PlayerNotificationService) {
       checkShouldResetSleepTimer()
     } else {}
     sleepTimerSessionId = playbackSessionId
+
+    // Restart the armed sleep timer (if enabled) when no timer is running
+    startArmedSleepTimer()
 
     checkAutoSleepTimer()
   }
