@@ -154,6 +154,7 @@ data class DeviceSettings(
         var allowSeekingOnMediaControls: Boolean,
         var jumpBackwardsTime: Int,
         var jumpForwardTime: Int,
+        var jumpSecondaryTime: Int, // 0 = disabled
         var enableMp3IndexSeeking: Boolean,
         var disableShakeToResetSleepTimer: Boolean,
         var shakeSensitivity: ShakeSensitivitySetting,
@@ -183,6 +184,7 @@ data class DeviceSettings(
               allowSeekingOnMediaControls = false,
               jumpBackwardsTime = 10,
               jumpForwardTime = 10,
+              jumpSecondaryTime = 0,
               enableMp3IndexSeeking = false,
               disableShakeToResetSleepTimer = false,
               shakeSensitivity = ShakeSensitivitySetting.MEDIUM,
