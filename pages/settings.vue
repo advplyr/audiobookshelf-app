@@ -67,6 +67,13 @@
       </div>
       <p class="pl-4">{{ $strings.LabelAllowSeekingOnMediaControls }}</p>
     </div>
+    <div v-if="!isiOS" class="flex items-center py-3">
+      <div class="w-10 flex justify-center" @click="toggleReopenLastPlayedItem">
+        <ui-toggle-switch v-model="settings.reopenLastPlayedItem" @input="saveSettings" />
+      </div>
+      <p class="pl-4">{{ $strings.LabelReopenLastPlayedItem }}</p>
+      <span class="material-symbols text-xl ml-2" @click.stop="showInfo('reopenLastPlayedItem')">info</span>
+    </div>
 
     <!-- Sleep timer settings -->
     <template v-if="!isiOS">
@@ -223,11 +230,16 @@ export default {
         downloadUsingCellular: 'ALWAYS',
         streamingUsingCellular: 'ALWAYS',
         androidAutoBrowseLimitForGrouping: 100,
-        androidAutoBrowseSeriesSequenceOrder: 'ASC'
+        androidAutoBrowseSeriesSequenceOrder: 'ASC',
+        reopenLastPlayedItem: false
       },
       theme: 'dark',
       lockCurrentOrientation: false,
       settingInfo: {
+        reopenLastPlayedItem: {
+          name: this.$strings.LabelReopenLastPlayedItem,
+          message: this.$strings.LabelReopenLastPlayedItemHelp
+        },
         disableShakeToResetSleepTimer: {
           name: this.$strings.LabelDisableShakeToReset,
           message: this.$strings.LabelDisableShakeToResetHelp
@@ -611,6 +623,10 @@ export default {
       this.settings.allowSeekingOnMediaControls = !this.settings.allowSeekingOnMediaControls
       this.saveSettings()
     },
+    toggleReopenLastPlayedItem() {
+      this.settings.reopenLastPlayedItem = !this.settings.reopenLastPlayedItem
+      this.saveSettings()
+    },
     getCurrentOrientation() {
       const orientation = window.screen?.orientation || {}
       const type = orientation.type || ''
@@ -671,6 +687,7 @@ export default {
 
       this.settings.androidAutoBrowseLimitForGrouping = deviceSettings.androidAutoBrowseLimitForGrouping
       this.settings.androidAutoBrowseSeriesSequenceOrder = deviceSettings.androidAutoBrowseSeriesSequenceOrder || 'ASC'
+      this.settings.reopenLastPlayedItem = !!deviceSettings.reopenLastPlayedItem
     },
     async init() {
       this.loading = true
