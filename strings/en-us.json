@@ -242,6 +242,8 @@
   "LabelRemoveFromPlaylist": "Remove from Playlist",
   "LabelScaleElapsedTimeBySpeed": "Scale Elapsed Time by Speed",
   "LabelSeason": "Season",
+  "LabelSecondaryJumpTime": "Secondary jump time",
+  "LabelSecondaryJumpTimeHelp": "Shows an additional pair of jump buttons in the fullscreen player, e.g. to skip 1 minute in addition to the regular jump time.",
   "LabelSelectADevice": "Select a device",
   "LabelSelectMediaType": "Select media type",
   "LabelSequenceAscending": "Sequence Ascending",
