@@ -17,7 +17,7 @@ import com.getcapacitor.JSObject
 import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -606,7 +606,7 @@ class DownloadItemManager(
     val required = if (part.isInternalStorage) remaining else remaining + expectedSize
     val key = storageKey(staging)
     val fs = statFsFor(staging)
-    val headroom = max(MIN_FREE_SPACE_BYTES, fs.totalBytes / 20L)
+    val headroom = min(MIN_FREE_SPACE_BYTES, fs.totalBytes / 20L)
     val alreadyReserved = reservations.filterKeys { storageKey(File(it)) == key }.values.sum()
     if (fs.availableBytes - alreadyReserved < required + headroom) return false
     reservations[part.destinationPath] = required
@@ -616,7 +616,7 @@ class DownloadItemManager(
   private fun hasAvailableSpace(part: DownloadItemPart): Boolean {
     val staging = File(part.destinationPath)
     val fs = statFsFor(staging)
-    return fs.availableBytes >= max(MIN_FREE_SPACE_BYTES, fs.totalBytes / 20L)
+    return fs.availableBytes >= min(MIN_FREE_SPACE_BYTES, fs.totalBytes / 20L)
   }
 
   private fun statFsFor(staging: File): StatFs {
