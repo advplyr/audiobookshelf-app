@@ -240,6 +240,8 @@
   "LabelRecentSeries": "Recent Series",
   "LabelRecentlyAdded": "Recently Added",
   "LabelRemoveFromPlaylist": "Remove from Playlist",
+  "LabelReopenLastPlayedItem": "Reopen last played item",
+  "LabelReopenLastPlayedItemHelp": "When the app is opened or brought back to the foreground and no item is open in the player, the most recently played unfinished item is loaded into the player (paused). Downloaded copies are preferred. Closing the player manually disables this until the app is restarted or another item is played.",
   "LabelScaleElapsedTimeBySpeed": "Scale Elapsed Time by Speed",
   "LabelSeason": "Season",
   "LabelSelectADevice": "Select a device",

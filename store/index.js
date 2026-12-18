@@ -71,6 +71,9 @@ export const getters = {
     if (!state.deviceData?.deviceSettings) return 10
     return state.deviceData.deviceSettings.jumpBackwardsTime || 10
   },
+  getReopenLastPlayedItemEnabled: (state) => {
+    return !!state.deviceData?.deviceSettings?.reopenLastPlayedItem
+  },
   getAltViewEnabled: (state) => {
     if (!state.deviceData?.deviceSettings) return true
     return state.deviceData.deviceSettings.enableAltView
