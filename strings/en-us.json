@@ -73,6 +73,8 @@
   "HeaderEpisodes": "Episodes",
   "HeaderEreaderSettings": "Ereader Settings",
   "HeaderLatestEpisodes": "Latest episodes",
+  "HeaderContinueListening": "Continue listening",
+  "LabelNoContinueListening": "No unfinished episodes in progress.",
   "HeaderLibraries": "Libraries",
   "HeaderLocalFolders": "Local Folders",
   "HeaderLocalLibraryItems": "Local Library Items",
