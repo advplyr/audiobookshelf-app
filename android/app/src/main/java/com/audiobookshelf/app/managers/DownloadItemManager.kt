@@ -788,7 +788,7 @@ class DownloadItemManager(
     const val MAX_RETRIES = 5
     const val MAX_AUTH_RETRIES = 2
     const val PERSIST_INTERVAL_MS = 2_000L
-    const val MIN_FREE_SPACE_BYTES = 100L * 1024L * 1024L
-    const val UNKNOWN_PART_RESERVATION_BYTES = 100L * 1024L * 1024L
+    const val MIN_FREE_SPACE_BYTES = 512L * 1024L * 1024L
+    const val UNKNOWN_PART_RESERVATION_BYTES = 1024L * 1024L * 1024L
   }
 }
