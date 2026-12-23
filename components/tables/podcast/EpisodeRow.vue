@@ -57,6 +57,11 @@
           <span v-else class="material-symbols px-2 text-success text-2xl leading-none">download_done</span>
         </div>
 
+        <!-- Remove from Server Button -->
+        <button v-if="showRemoveFromServer" class="mx-1.5" @click.stop="removeFromServerClick">
+          <span class="material-symbols text-2xl leading-none">delete</span>
+        </button>
+
         <!-- Spacer to push elements left -->
         <div class="flex-grow" />
       </div>
@@ -71,6 +76,7 @@
 </template>
 
 <script>
+import { Dialog } from '@capacitor/dialog'
 import { AbsFileSystem, AbsDownloader } from '@/plugins/capacitor'
 import cellularPermissionHelpers from '@/mixins/cellularPermissionHelpers'
 
@@ -106,6 +112,12 @@ export default {
     },
     userCanDownload() {
       return this.$store.getters['user/getUserCanDownload']
+    },
+    userCanDelete() {
+      return this.$store.getters['user/getUserCanDelete']
+    },
+    showRemoveFromServer() {
+      return !this.isLocal && this.userCanDelete
     },
     audioFile() {
       return this.episode.audioFile
@@ -186,6 +198,28 @@ export default {
     },
     addToPlaylist() {
       this.$emit('addToPlaylist', this.episode)
+    },
+    async removeFromServerClick() {
+      if (this.processing) return
+      await this.$hapticsImpact()
+
+      const { value } = await Dialog.confirm({
+        title: this.$strings.HeaderConfirm,
+        message: this.$getString('MessageConfirmDeleteServerEpisode', [this.title])
+      })
+      if (!value) return
+
+      this.processing = true
+      try {
+        // Server emits item_updated afterwards, which refreshes the episode list
+        await this.$nativeHttp.delete(`/api/podcasts/${this.libraryItemId}/episode/${this.episode.id}?hard=1`)
+      } catch (error) {
+        const errorMsg = error.response?.data || 'Failed to delete episode'
+        console.error('Failed to delete episode', error)
+        this.$toast.error(errorMsg)
+      } finally {
+        this.processing = false
+      }
     },
     async selectFolder() {
       var folderObj = await AbsFileSystem.selectFolder({ mediaType: this.mediaType })
