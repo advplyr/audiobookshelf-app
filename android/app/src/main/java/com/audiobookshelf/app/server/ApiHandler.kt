@@ -766,12 +766,34 @@ class ApiHandler(var ctx:Context) {
     }
   }
 
+  // Downloaded items start from local media progress, so without it they would start from the beginning
+  // and then overwrite the server progress
+  private fun createMissingLocalMediaProgress(localLibraryItems:List<LocalLibraryItem>, mediaProgress:MediaProgress):Boolean {
+    val localLibraryItem = localLibraryItems.find { it.libraryItemId == mediaProgress.libraryItemId } ?: return false
+
+    var localEpisodeId:String? = null
+    if (localLibraryItem.isPodcast) {
+      val podcast = localLibraryItem.media as Podcast
+      localEpisodeId = podcast.episodes?.find { it.serverEpisodeId != null && it.serverEpisodeId == mediaProgress.episodeId }?.id ?: return false
+    }
+
+    val localMediaProgress = localLibraryItem.createLocalMediaProgress(mediaProgress, localEpisodeId)
+    // Playback may have started and saved local media progress while waiting on the server
+    if (DeviceManager.dbManager.getLocalMediaProgress(localMediaProgress.id) != null) return false
+
+    AbsLogger.info("ApiHandler", "syncLocalMediaProgressForUser: Creating local media progress for downloaded item \"${mediaProgress.mediaItemId}\" from server progress (currentTime=${mediaProgress.currentTime}, lastUpdate=${mediaProgress.lastUpdate})")
+    DeviceManager.dbManager.saveLocalMediaProgress(localMediaProgress)
+    return true
+  }
+
   fun syncLocalMediaProgressForUser(cb: () -> Unit) {
     AbsLogger.info("ApiHandler", "[ApiHandler] syncLocalMediaProgressForUser: Server connection ${DeviceManager.serverConnectionConfigName}")
 
     // Get all local media progress for this server
     val allLocalMediaProgress = DeviceManager.dbManager.getAllLocalMediaProgress().filter { it.serverConnectionConfigId == DeviceManager.serverConnectionConfigId }
-    if (allLocalMediaProgress.isEmpty()) {
+    // Downloaded items for this server. These have no local media progress until they are played on this device
+    val localLibraryItems = DeviceManager.dbManager.getLocalLibraryItems().filter { it.serverConnectionConfigId == DeviceManager.serverConnectionConfigId }
+    if (allLocalMediaProgress.isEmpty() && localLibraryItems.isEmpty()) {
       AbsLogger.info("ApiHandler", "[ApiHandler] syncLocalMediaProgressForUser: No local media progress to sync")
       return cb()
     }
@@ -784,11 +806,17 @@ class ApiHandler(var ctx:Context) {
       } else {
         var numLocalMediaProgressUptToDate = 0
         var numLocalMediaProgressUpdated = 0
+        var numLocalMediaProgressCreated = 0
 
         // Compare server user progress with local progress
         user.mediaProgress.forEach { mediaProgress ->
           // Get matching local media progress
-          allLocalMediaProgress.find { it.isMatch(mediaProgress) }?.let { localMediaProgress ->
+          val matchingLocalMediaProgress = allLocalMediaProgress.find { it.isMatch(mediaProgress) }
+          if (matchingLocalMediaProgress == null && createMissingLocalMediaProgress(localLibraryItems, mediaProgress)) {
+            numLocalMediaProgressCreated++
+          }
+
+          matchingLocalMediaProgress?.let { localMediaProgress ->
             if (mediaProgress.lastUpdate > localMediaProgress.lastUpdate) {
               val updateLogs = mutableListOf<String>()
               if (mediaProgress.progress != localMediaProgress.progress) {
@@ -832,7 +860,7 @@ class ApiHandler(var ctx:Context) {
           }
         }
 
-        AbsLogger.info("ApiHandler", "syncLocalMediaProgressForUser: Finishing syncing local media progress with server. $numLocalMediaProgressUptToDate up-to-date, $numLocalMediaProgressUpdated updated")
+        AbsLogger.info("ApiHandler", "syncLocalMediaProgressForUser: Finishing syncing local media progress with server. $numLocalMediaProgressUptToDate up-to-date, $numLocalMediaProgressUpdated updated, $numLocalMediaProgressCreated created")
       }
       cb()
     }
