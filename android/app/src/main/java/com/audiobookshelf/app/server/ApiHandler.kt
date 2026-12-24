@@ -44,8 +44,8 @@ class ApiHandler(var ctx:Context) {
     }
   }
 
-  private var defaultClient = OkHttpClient()
-  private var pingClient = OkHttpClient.Builder().callTimeout(3, TimeUnit.SECONDS).build()
+  private var defaultClient = OkHttpClient.Builder().addNetworkInterceptor(CustomHeadersInterceptor()).build()
+  private var pingClient = OkHttpClient.Builder().callTimeout(3, TimeUnit.SECONDS).addNetworkInterceptor(CustomHeadersInterceptor()).build()
   private var jacksonMapper = jacksonObjectMapper().enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS.mappedFeature())
   private var secureStorage = SecureStorage(ctx)
 
@@ -60,6 +60,7 @@ class ApiHandler(var ctx:Context) {
     try {
       val request = Request.Builder()
         .url("${address}$endpoint").addHeader("Authorization", "Bearer $token")
+        .forServerConnection(config)
         .build()
       makeRequest(request, httpClient, cb)
     } catch(e: Exception) {
@@ -80,6 +81,7 @@ class ApiHandler(var ctx:Context) {
     try {
       val request = Request.Builder().post(requestBody)
         .url(requestUrl).addHeader("Authorization", "Bearer ${token}")
+        .forServerConnection(config)
         .build()
       makeRequest(request, null, cb)
     } catch(e: Exception) {
@@ -214,6 +216,7 @@ class ApiHandler(var ctx:Context) {
               .addHeader("x-refresh-token", refreshToken)
               .addHeader("Content-Type", "application/json")
               .post(EMPTY_REQUEST)
+              .forServerConnection(config)
               .build()
     } catch (e: Exception) {
       AbsLogger.error(tag, "Could not create refresh request for ${config.name}: ${e.message}")

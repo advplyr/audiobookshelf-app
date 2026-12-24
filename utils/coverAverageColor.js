@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { FastAverageColor } from 'fast-average-color'
 import { imageHttpDataToBlob } from '@/utils/imageHttpBlob'
+import { isIosMediaProxyUrl, mediaProxyUrlToServerUrl } from '@/utils/customHeaders'
 
 /**
  * True when the cover URL is http(s) and not same-origin with the WebView (or browser tab).
@@ -31,11 +32,16 @@ export async function getAverageColorFromCoverUrl(vm, fullCoverUrl) {
   try {
     let resource = fullCoverUrl
 
-    if (Capacitor.isNativePlatform() && shouldFetchCoverViaNativeHttp(fullCoverUrl)) {
-      const raw = await vm.$nativeHttp.get(fullCoverUrl, {
+    // iOS media proxy URLs can't be sampled, load from the server instead
+    const isIosProxy = isIosMediaProxyUrl(fullCoverUrl)
+    const remoteUrl = isIosProxy ? mediaProxyUrlToServerUrl(fullCoverUrl, vm.$store.getters['user/getServerAddress']) : fullCoverUrl
+
+    if (Capacitor.isNativePlatform() && shouldFetchCoverViaNativeHttp(remoteUrl)) {
+      const raw = await vm.$nativeHttp.get(remoteUrl, {
         responseType: 'blob',
         connectTimeout: 15000,
-        readTimeout: 30000
+        readTimeout: 30000,
+        ...(isIosProxy ? { headers: { Authorization: `Bearer ${vm.$store.getters['user/getToken']}` } } : {})
       })
       const blob = imageHttpDataToBlob(raw)
       if (!blob) {

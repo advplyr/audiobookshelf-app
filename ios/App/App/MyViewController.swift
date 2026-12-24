@@ -7,6 +7,7 @@
 
 import UIKit
 import Capacitor
+import WebKit
 
 class MyViewController: CAPBridgeViewController {
 
@@ -16,6 +17,12 @@ class MyViewController: CAPBridgeViewController {
         // Do any additional setup after loading the view.
     }
     
+    override open func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
+        let configuration = super.webViewConfiguration(for: instanceConfiguration)
+        configuration.setURLSchemeHandler(ServerMediaSchemeHandler(), forURLScheme: ServerMediaSchemeHandler.scheme)
+        return configuration
+    }
+
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(AbsDatabase())
         bridge?.registerPluginInstance(AbsAudioPlayer())

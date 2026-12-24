@@ -16,6 +16,7 @@ import androidx.media.session.MediaButtonReceiver
 import com.audiobookshelf.app.data.PlaybackSession
 import com.audiobookshelf.app.device.DeviceManager
 import com.audiobookshelf.app.managers.DbManager
+import com.audiobookshelf.app.player.coverModel
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.AppWidgetTarget
@@ -91,7 +92,7 @@ internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManage
   views.setTextViewText(R.id.widgetMediaTitle, title)
 
   val options = RequestOptions().override(300, 300).placeholder(R.drawable.icon).error(R.drawable.icon)
-  Glide.with(context.applicationContext).asBitmap().load(imageUri).apply(options).into(awt)
+  Glide.with(context.applicationContext).asBitmap().load(coverModel(context, imageUri)).apply(options).into(awt)
 
   Log.i(tag, "Update App Widget | Is Playing=$isPlaying | isAppClosed=$isAppClosed")
 

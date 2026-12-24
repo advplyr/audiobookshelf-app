@@ -45,6 +45,7 @@ class AudioPlayer: NSObject {
     private var queueItemStatusObserver:NSKeyValueObservation?
     
     private var isRebuildingQueue = false
+    private var isDestroyed = false
     
     // Sleep timer values
     internal var sleepTimeChapterStopAt: Double?
@@ -89,6 +90,7 @@ class AudioPlayer: NSObject {
         self.setupAudioSessionNotifications()
         self.audioPlayer.addObserver(self, forKeyPath: #keyPath(AVPlayer.currentItem), options: .new, context: &playerContext)
         
+        var items: [AVPlayerItem] = []
         for track in playbackSession.audioTracks {
             
             // TODO: All of this to get the ino of the file on the server. Future server release will include the ino with the session tracks
@@ -109,16 +111,37 @@ class AudioPlayer: NSObject {
                 if (playbackSession.playMethod == PlayMethod.transcode.rawValue) {
                     playerItem.preferredForwardBufferDuration = 50
                 }
-                self.allPlayerItems.append(playerItem)
+                items.append(playerItem)
             }
         }
         
+        var probeHeaders: [String: String] = [:]
+        if playbackSession.playMethod == PlayMethod.transcode.rawValue {
+            probeHeaders["Authorization"] = "Bearer \(Store.serverConfig!.token)"
+        }
+        checkRedirects(items, headers: probeHeaders) { [weak self] allowed in
+            guard let self = self, !self.isDestroyed else { return }
+            guard allowed else {
+                AbsLogger.error(message: "Stream check failed or redirects off the server")
+                NotificationCenter.default.post(name: NSNotification.Name(PlayerEvents.failed.rawValue), object: nil)
+                return
+            }
+            self.setupQueue(items)
+        }
+    }
+
+    private func setupQueue(_ items: [AVPlayerItem]) {
+        guard let playbackSession = self.getPlaybackSession() else {
+            NotificationCenter.default.post(name: NSNotification.Name(PlayerEvents.failed.rawValue), object: nil)
+            return
+        }
+        self.allPlayerItems = items
         self.currentTrackIndex = getItemIndexForTime(time: playbackSession.currentTime)
         AbsLogger.info(message:"Starting track index \(self.currentTrackIndex) for start time \(playbackSession.currentTime)")
-        
+
         let playerItems = self.allPlayerItems[self.currentTrackIndex..<self.allPlayerItems.count]
         AbsLogger.info(message:"Setting player items \(playerItems.count)")
-        
+
         for item in Array(playerItems) {
             self.audioPlayer.insert(item, after:self.audioPlayer.items().last)
         }
@@ -129,6 +152,39 @@ class AudioPlayer: NSObject {
 
         AbsLogger.info(message:"Audioplayer ready")
     }
+
+    // AVPlayer follows redirects with the asset headers, so URLs with custom headers are requested once first
+    private func checkRedirects(_ items: [AVPlayerItem], headers: [String: String], completion: @escaping (Bool) -> Void) {
+        let urls = items.compactMap { ($0.asset as? AVURLAsset)?.url }.filter { !CustomHeaders.forUrl($0).isEmpty }
+        guard !urls.isEmpty else {
+            completion(true)
+            return
+        }
+
+        let delegate = RedirectProbeDelegate(serverAddress: Store.serverConfig?.address)
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 30
+        config.urlCache = nil
+        let probeSession = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        let group = DispatchGroup()
+        var allowed = true
+        for url in urls {
+            var request = URLRequest(url: url)
+            request.allHTTPHeaderFields = headers
+            request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+            CustomHeaders.apply(to: &request)
+
+            let task = probeSession.dataTask(with: request)
+            group.enter()
+            delegate.register(task) { success in
+                if !success { allowed = false }
+                group.leave()
+            }
+            task.resume()
+        }
+        probeSession.finishTasksAndInvalidate()
+        group.notify(queue: .main) { completion(allowed) }
+    }
     
     deinit {
         self.queueObserver?.invalidate()
@@ -136,6 +192,10 @@ class AudioPlayer: NSObject {
     }
     
     public func destroy() {
+        // Waits for a queue setup already running on the main thread
+        DispatchQueue.runOnMainQueue {
+            self.isDestroyed = true
+        }
         // Pause is not synchronous causing this error on below lines:
         // AVAudioSession_iOS.mm:1206  Deactivating an audio session that has running I/O. All I/O should be stopped or paused prior to deactivating the audio session
         // It is related to L79 `AVAudioSession.sharedInstance().setActive(false)`
@@ -521,7 +581,7 @@ class AudioPlayer: NSObject {
       
         // if the currentTrackTime isNan, then fall back on session.
         let currentTrackTime = self.audioPlayer.currentTime().seconds
-        if currentTrackTime.isNaN {
+        if currentTrackTime.isNaN || self.allPlayerItems.isEmpty {
           return playbackSession.currentTime
         }
         return startOffset + currentTrackTime
@@ -568,14 +628,14 @@ class AudioPlayer: NSObject {
                 contentUrl = "\(Store.serverConfig!.address)/api/items/\(itemId)/file/\(ino)?token=\(Store.serverConfig!.token)"
             }
             let url = URL(string: contentUrl)!
-            return AVURLAsset(url: url)
+            return serverAsset(url: url)
         } else if (playbackSession.playMethod == PlayMethod.local.rawValue) {
             guard let localFile = track.getLocalFile() else {
                 // Worst case we can stream the file
                 AbsLogger.info(message:"Unable to play local file. Resulting to streaming \(track.localFileId ?? "Unknown")")
                 let urlstr = "\(Store.serverConfig!.address)/api/items/\(itemId)/file/\(ino)?token=\(Store.serverConfig!.token)"
                 let url = URL(string: urlstr)!
-                return AVURLAsset(url: url)
+                return serverAsset(url: url)
             }
             return AVURLAsset(url: localFile.contentPath)
         } else { // HLS Transcode
@@ -584,8 +644,17 @@ class AudioPlayer: NSObject {
             ]
             
             let contentUrl = "\(Store.serverConfig!.address)\(track.contentUrl ?? "")"
-            return AVURLAsset(url: URL(string: contentUrl)!, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+            return serverAsset(url: URL(string: contentUrl)!, headers: headers)
         }
+    }
+
+    // Server assets carry the saved custom headers
+    private func serverAsset(url: URL, headers: [String: String] = [:]) -> AVURLAsset {
+        let merged = CustomHeaders.forUrl(url).merging(headers) { _, appValue in appValue }
+        if merged.isEmpty {
+            return AVURLAsset(url: url)
+        }
+        return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": merged])
     }
     
     private func initAudioSession() {

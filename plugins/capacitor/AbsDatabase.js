@@ -10,6 +10,7 @@ import { registerPlugin, Capacitor, WebPlugin } from '@capacitor/core'
  * @property {string} userId
  * @property {string} username
  * @property {string} token
+ * @property {Object} [customHeaders] - Custom header name/value pairs for the server
  * @property {string} [refreshToken] - Only passed in when setting config, then stored in secure storage
  */
 
