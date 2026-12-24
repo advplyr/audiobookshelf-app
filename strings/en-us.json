@@ -378,6 +378,11 @@
   "ToastRSSFeedCloseFailed": "Failed to close RSS feed",
   "ToastRSSFeedCloseSuccess": "RSS feed closed",
   "ToastStreamingNotAllowedOnCellular": "Streaming is not allowed on cellular data",
+  "UnitDaysShort": "{0}d",
+  "UnitHours": "{0} hr",
+  "UnitHoursShort": "{0}h",
+  "UnitMinutes": "{0} min",
   "UnitMinutesShort": "{0}m",
+  "UnitSeconds": "{0} sec",
   "UnitSecondsShort": "{0}s"
 }

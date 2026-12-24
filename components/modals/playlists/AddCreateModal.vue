@@ -12,9 +12,9 @@
       <div class="w-full px-4">
         <div class="flex mb-4 items-center">
           <div class="w-9 h-9 flex items-center justify-center rounded-full cursor-pointer" @click.stop="showPlaylistNameInput = false">
-            <span class="material-symbols text-3xl">arrow_back</span>
+            <span class="material-symbols rtl:-scale-x-100 text-3xl">arrow_back</span>
           </div>
-          <p class="text-xl pl-2 leading-none">{{ $strings.HeaderNewPlaylist }}</p>
+          <p class="text-xl ps-2 leading-none">{{ $strings.HeaderNewPlaylist }}</p>
           <div class="flex-grow" />
         </div>
 
@@ -38,7 +38,7 @@
     </div>
 
     <!-- create playlist btn -->
-    <div v-if="!showPlaylistNameInput" class="flex items-start justify-between h-20 pt-2 absolute bottom-0 left-0 w-full">
+    <div v-if="!showPlaylistNameInput" class="flex items-start justify-between h-20 pt-2 absolute bottom-0 start-0 w-full">
       <ui-btn :loading="processing" color="success" class="w-full h-14 flex items-center justify-center" @click.stop="createPlaylist">
         <p class="text-base">{{ $strings.ButtonCreateNewPlaylist }}</p>
       </ui-btn>

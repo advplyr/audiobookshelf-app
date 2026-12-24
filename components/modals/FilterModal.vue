@@ -1,31 +1,31 @@
 <template>
   <modals-modal v-model="show" width="90%" height="100%">
     <template #outer>
-      <div v-show="selected !== 'all'" class="absolute top-12 left-4 z-40">
+      <div v-show="selected !== 'all'" class="absolute top-12 start-4 z-40">
         <ui-btn class="text-lg border-yellow-400 border-opacity-40 h-10" :padding-y="0" @click="clearSelected">{{ $strings.ButtonClearFilter }}</ui-btn>
       </div>
     </template>
-    <div class="w-full h-full overflow-hidden absolute top-0 left-0 flex items-center justify-center" @click="show = false">
+    <div class="w-full h-full overflow-hidden absolute top-0 start-0 flex items-center justify-center" @click="show = false">
       <div class="w-full overflow-x-hidden overflow-y-auto bg-primary rounded-lg border border-fg/20 mt-8" style="max-height: 75%" @click.stop>
         <ul v-show="!sublist" class="h-full w-full" role="listbox" aria-labelledby="listbox-label">
           <template v-for="item in items">
-            <li :key="item.value" class="text-fg select-none relative py-4 pr-9 cursor-pointer" :class="item.value === selected ? 'bg-bg bg-opacity-50' : ''" role="option" @click="clickedOption(item)">
+            <li :key="item.value" class="text-fg select-none relative py-4 pe-9 cursor-pointer" :class="item.value === selected ? 'bg-bg bg-opacity-50' : ''" role="option" @click="clickedOption(item)">
               <div class="flex items-center justify-between">
-                <span class="font-normal ml-3 block truncate text-lg">{{ item.text }}</span>
+                <span class="font-normal ms-3 block truncate text-lg">{{ item.text }}</span>
               </div>
-              <div v-if="item.sublist" class="absolute right-1 top-0 bottom-0 h-full flex items-center">
-                <span class="material-symbols text-2xl">arrow_right</span>
+              <div v-if="item.sublist" class="absolute end-1 top-0 bottom-0 h-full flex items-center">
+                <span class="material-symbols rtl:-scale-x-100 text-2xl">arrow_right</span>
               </div>
             </li>
           </template>
         </ul>
         <ul v-show="sublist" class="h-full w-full rounded-lg" role="listbox" aria-labelledby="listbox-label">
-          <li class="text-fg select-none relative py-3 pl-9 cursor-pointer" role="option" @click="sublist = null">
-            <div class="absolute left-1 top-0 bottom-0 h-full flex items-center">
-              <span class="material-symbols text-2xl">arrow_left</span>
+          <li class="text-fg select-none relative py-3 ps-9 cursor-pointer" role="option" @click="sublist = null">
+            <div class="absolute start-1 top-0 bottom-0 h-full flex items-center">
+              <span class="material-symbols rtl:-scale-x-100 text-2xl">arrow_left</span>
             </div>
             <div class="flex items-center justify-between">
-              <span class="font-normal ml-3 block truncate text-lg">{{ $strings.ButtonBack }}</span>
+              <span class="font-normal ms-3 block truncate text-lg">{{ $strings.ButtonBack }}</span>
             </div>
           </li>
           <li v-if="!sublistItems.length" class="text-gray-400 select-none relative px-2" role="option">
