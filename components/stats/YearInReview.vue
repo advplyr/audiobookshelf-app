@@ -39,6 +39,7 @@ export default {
       canvas.width = 800
       canvas.height = 800
       const ctx = canvas.getContext('2d')
+      ctx.direction = 'ltr'
 
       const createRoundedRect = (x, y, w, h) => {
         const grd1 = ctx.createLinearGradient(x, y, x + w, y + h)

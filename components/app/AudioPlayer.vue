@@ -7,17 +7,17 @@
       <div class="w-full h-full absolute top-0 left-0 pointer-events-none" style="background: var(--gradient-audio-player)" />
 
       <!-- Collapse button - minimizes player -->
-      <div class="top-4 left-4 absolute cursor-pointer">
+      <div class="top-4 start-4 absolute cursor-pointer">
         <span class="material-symbols text-5xl" :class="{ 'text-black text-opacity-75': coverBgIsLight && theme !== 'black' }" @click="collapseFullscreen">keyboard_arrow_down</span>
       </div>
 
       <!-- Cast button - Chromecast toggle -->
-      <div v-show="showCastBtn" class="top-6 right-16 absolute cursor-pointer">
+      <div v-show="showCastBtn" class="top-6 end-16 absolute cursor-pointer">
         <span class="material-symbols text-3xl" :class="coverBgIsLight && theme !== 'black' ? 'text-black' : ''" @click="castClick">{{ isCasting ? 'cast_connected' : 'cast' }}</span>
       </div>
 
       <!-- Player options menu button -->
-      <div class="top-6 right-4 absolute cursor-pointer">
+      <div class="top-6 end-4 absolute cursor-pointer">
         <span class="material-symbols text-3xl" :class="{ 'text-black text-opacity-75': coverBgIsLight && theme !== 'black' }" @click="showMoreMenuDialog = true">more_vert</span>
       </div>
 
@@ -28,15 +28,15 @@
     <!-- Overall book progress bar -->
     <div v-if="playerSettings.useChapterTrack && playerSettings.useTotalTrack && showFullscreen" class="absolute total-track w-full z-30 px-6">
       <div class="flex">
-        <p class="font-mono text-fg" style="font-size: 0.8rem">{{ currentTimePretty }}</p>
+        <p dir="ltr" class="font-mono text-fg" style="font-size: 0.8rem">{{ currentTimePretty }}</p>
         <div class="flex-grow" />
-        <p class="font-mono text-fg" style="font-size: 0.8rem">{{ totalTimeRemainingPretty }}</p>
+        <p dir="ltr" class="font-mono text-fg" style="font-size: 0.8rem">{{ totalTimeRemainingPretty }}</p>
       </div>
       <div class="w-full">
         <div class="h-1 w-full bg-track/50 relative rounded-full overflow-hidden">
-          <div ref="totalReadyTrack" class="h-full bg-track-buffered absolute top-0 left-0 pointer-events-none rounded-full" />
-          <div ref="totalBufferedTrack" class="h-full bg-track absolute top-0 left-0 pointer-events-none rounded-full" />
-          <div ref="totalPlayedTrack" class="h-full bg-track-cursor absolute top-0 left-0 pointer-events-none rounded-full" />
+          <div ref="totalReadyTrack" class="h-full bg-track-buffered absolute top-0 start-0 pointer-events-none rounded-full" />
+          <div ref="totalBufferedTrack" class="h-full bg-track absolute top-0 start-0 pointer-events-none rounded-full" />
+          <div ref="totalPlayedTrack" class="h-full bg-track-cursor absolute top-0 start-0 pointer-events-none rounded-full" />
         </div>
       </div>
     </div>
@@ -54,17 +54,17 @@
     </div>
 
     <!-- Title and author text -->
-    <div class="title-author-texts absolute z-30 left-0 right-0 overflow-hidden" @click="clickTitleAndAuthor">
+    <div class="title-author-texts absolute z-30 start-0 end-0 overflow-hidden" @click="clickTitleAndAuthor">
       <div ref="titlewrapper" class="overflow-hidden relative">
         <p class="title-text whitespace-nowrap"></p>
       </div>
       <p class="author-text text-fg text-opacity-75 truncate">{{ authorName }}</p>
     </div>
 
-    <div id="playerContent" class="playerContainer w-full z-20 absolute bottom-0 left-0 right-0 p-2 pointer-events-auto transition-all" :style="{ backgroundColor: showFullscreen ? '' : coverRgb }" @click="clickContainer">
+    <div id="playerContent" class="playerContainer w-full z-20 absolute bottom-0 start-0 end-0 p-2 pointer-events-auto transition-all" :style="{ backgroundColor: showFullscreen ? '' : coverRgb }" @click="clickContainer">
       <!-- Top controls bar - fullscreen only: bookmarks, speed, sleep timer, chapters -->
       <div v-if="showFullscreen" class="absolute bottom-4 left-0 right-0 w-full pb-4 pt-2 mx-auto px-6" style="max-width: 414px">
-        <div class="flex items-center justify-between pointer-events-auto">
+        <div class="flex items-center justify-between pointer-events-auto" dir="ltr">
           <span v-if="!isPodcast && serverLibraryItemId && socketConnected" class="material-symbols text-3xl text-fg-muted cursor-pointer" :class="{ fill: bookmarks.length }" @click="$emit('showBookmarks')">bookmark</span>
           <!-- hidden for podcasts but still using this as a placeholder -->
           <span v-else class="material-symbols text-3xl text-white text-opacity-0">bookmark</span>
@@ -74,7 +74,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
           </svg>
           <div v-else class="h-7 w-7 flex items-center justify-around cursor-pointer" @click.stop="$emit('showSleepTimer')">
-            <p class="text-xl font-mono text-success">{{ sleepTimeRemainingPretty }}</p>
+            <p dir="ltr" class="text-xl font-mono text-success">{{ sleepTimeRemainingPretty }}</p>
           </div>
 
           <span class="material-symbols text-3xl text-fg cursor-pointer" :class="chapters.length ? 'text-opacity-75' : 'text-opacity-10'" @click="clickChaptersBtn">format_list_bulleted</span>
@@ -83,38 +83,38 @@
       <div v-else class="w-full h-full absolute top-0 left-0 pointer-events-none" style="background: var(--gradient-minimized-audio-player)" />
 
       <!-- Playback controls - jump buttons, play/pause, chapter navigation -->
-      <div id="playerControls" class="absolute right-0 bottom-0 mx-auto" style="max-width: 414px">
-        <div class="flex items-center max-w-full" :class="playerSettings.lockUi ? 'justify-center' : 'justify-between'">
-          <span v-show="showFullscreen && !playerSettings.lockUi" class="material-symbols next-icon text-fg cursor-pointer" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpChapterStart">first_page</span>
-          <div v-show="!playerSettings.lockUi" class="jump-icon text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpBackwards">
-            <span class="material-symbols text-3xl leading-none">replay</span>
-            <span v-if="showFullscreen" class="jump-label text-[10px] font-semibold leading-tight">{{ jumpBackwardsLabel }}</span>
+      <div id="playerControls" class="absolute end-0 bottom-0 mx-auto" style="max-width: 414px">
+        <div dir="ltr" class="flex items-center max-w-full" :class="playerSettings.lockUi ? 'justify-center' : 'justify-between'">
+          <span v-show="showFullscreen && !playerSettings.lockUi" class="material-symbols next-icon order-1 rtl:order-5 rtl:-scale-x-100 text-fg cursor-pointer" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpChapterStart">first_page</span>
+          <div v-show="!playerSettings.lockUi" class="jump-icon order-2 rtl:order-4 text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpBackwards">
+            <span class="material-symbols rtl:-scale-x-100 text-3xl leading-none">replay</span>
+            <span v-if="showFullscreen" dir="auto" class="jump-label text-[10px] font-semibold leading-tight">{{ jumpBackwardsLabel }}</span>
           </div>
-          <div class="play-btn cursor-pointer shadow-sm flex items-center justify-center rounded-full text-primary mx-4 relative overflow-hidden" :style="{ backgroundColor: coverRgb }" :class="{ 'animate-spin': seekLoading }" @mousedown.prevent @mouseup.prevent @click.stop="playPauseClick">
+          <div class="play-btn order-3 cursor-pointer shadow-sm flex items-center justify-center rounded-full text-primary mx-4 relative overflow-hidden" :style="{ backgroundColor: coverRgb }" :class="{ 'animate-spin': seekLoading }" @mousedown.prevent @mouseup.prevent @click.stop="playPauseClick">
             <div v-if="!coverBgIsLight" class="absolute top-0 left-0 w-full h-full bg-white bg-opacity-20 pointer-events-none" />
 
             <span v-if="!showLoadingState" class="material-symbols fill" :class="{ 'text-white': coverRgb && !coverBgIsLight }">{{ seekLoading ? 'autorenew' : !isPlaying ? 'play_arrow' : 'pause' }}</span>
             <widgets-spinner-icon v-else class="h-8 w-8" />
           </div>
-          <div v-show="!playerSettings.lockUi" class="jump-icon text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpForward">
-            <span class="material-symbols text-3xl leading-none">forward_media</span>
-            <span v-if="showFullscreen" class="jump-label text-[10px] font-semibold leading-tight">{{ jumpForwardLabel }}</span>
+          <div v-show="!playerSettings.lockUi" class="jump-icon order-4 rtl:order-2 text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpForward">
+            <span class="material-symbols rtl:-scale-x-100 text-3xl leading-none">forward_media</span>
+            <span v-if="showFullscreen" dir="auto" class="jump-label text-[10px] font-semibold leading-tight">{{ jumpForwardLabel }}</span>
           </div>
-          <span v-show="showFullscreen && !playerSettings.lockUi" class="material-symbols next-icon text-fg cursor-pointer" :class="nextChapter && !showLoadingState ? 'text-opacity-75' : 'text-opacity-10'" @click.stop="jumpNextChapter">last_page</span>
+          <span v-show="showFullscreen && !playerSettings.lockUi" class="material-symbols next-icon order-5 rtl:order-1 rtl:-scale-x-100 text-fg cursor-pointer" :class="nextChapter && !showLoadingState ? 'text-opacity-75' : 'text-opacity-10'" @click.stop="jumpNextChapter">last_page</span>
         </div>
       </div>
 
       <!-- Chapter progress bar -->
       <div id="playerTrack" class="absolute left-0 w-full px-6">
         <div class="flex pointer-events-none">
-          <p class="font-mono text-fg" style="font-size: 0.8rem" ref="currentTimestamp">0:00</p>
+          <p dir="ltr" class="font-mono text-fg" style="font-size: 0.8rem" ref="currentTimestamp">0:00</p>
           <div class="flex-grow" />
-          <p class="font-mono text-fg" style="font-size: 0.8rem">{{ timeRemainingPretty }}</p>
+          <p dir="ltr" class="font-mono text-fg" style="font-size: 0.8rem">{{ timeRemainingPretty }}</p>
         </div>
         <div ref="track" class="h-1.5 w-full bg-track/50 relative rounded-full overflow-hidden" :class="{ 'animate-pulse': showLoadingState }" @click.stop>
-          <div ref="readyTrack" class="h-full bg-track-buffered absolute top-0 left-0 rounded-full pointer-events-none" />
-          <div ref="bufferedTrack" class="h-full bg-track absolute top-0 left-0 rounded-full pointer-events-none" />
-          <div ref="playedTrack" class="h-full bg-track-cursor absolute top-0 left-0 rounded-full pointer-events-none" />
+          <div ref="readyTrack" class="h-full bg-track-buffered absolute top-0 start-0 rounded-full pointer-events-none" />
+          <div ref="bufferedTrack" class="h-full bg-track absolute top-0 start-0 rounded-full pointer-events-none" />
+          <div ref="playedTrack" class="h-full bg-track-cursor absolute top-0 start-0 rounded-full pointer-events-none" />
           <div ref="trackCursor" class="h-7 w-7 rounded-full absolute pointer-events-auto flex items-center justify-center" :style="{ top: '-11px' }" :class="{ 'opacity-0': playerSettings.lockUi || !showFullscreen }" @touchstart="touchstartCursor">
             <div class="bg-track-cursor rounded-full w-3.5 h-3.5 pointer-events-none" />
           </div>
@@ -622,7 +622,15 @@ export default {
 
       if (this.$refs.trackCursor && this.$refs.track) {
         const trackWidth = this.$refs.track.clientWidth
-        this.$refs.trackCursor.style.left = Math.round(percentDone * trackWidth) - 14 + 'px'
+        // iOS 14.0 has no inline-start inset, so the offset goes to the physical side that is the start in this direction
+        const cursorOffset = Math.round(percentDone * trackWidth) - 14 + 'px'
+        if (document.documentElement.dir === 'rtl') {
+          this.$refs.trackCursor.style.left = 'auto'
+          this.$refs.trackCursor.style.right = cursorOffset
+        } else {
+          this.$refs.trackCursor.style.right = 'auto'
+          this.$refs.trackCursor.style.left = cursorOffset
+        }
       }
 
       if (this.playerSettings.useChapterTrack) {
@@ -702,8 +710,11 @@ export default {
       // when minimized only listen to touchstart on the player
       if (!this.showFullscreen && touchPosY < window.innerHeight - 120) return
 
-      // for ios
-      if (!this.showFullscreen && e.pageX < 20) {
+      const isRtl = document.documentElement.dir === 'rtl'
+      // iOS back swipe stays on the left edge in RTL
+      const guardLeftEdge = isRtl && this.$platform === 'ios'
+      const startEdgeX = isRtl ? window.innerWidth - e.pageX : e.pageX
+      if (!this.showFullscreen && (startEdgeX < 20 || (guardLeftEdge && e.pageX < 20))) {
         e.preventDefault()
         e.stopImmediatePropagation()
       }
@@ -744,7 +755,9 @@ export default {
     touchmove(e) {
       if (!this.isDraggingCursor || !e.touches) return
 
-      const distanceMoved = e.touches[0].pageX - this.draggingTouchStartX
+      // the track fills from the right in RTL
+      const direction = document.documentElement.dir === 'rtl' ? -1 : 1
+      const distanceMoved = (e.touches[0].pageX - this.draggingTouchStartX) * direction
       let duration = this.totalDuration
       let minTime = 0
       let maxTime = duration
@@ -1052,7 +1065,7 @@ export default {
 @media (orientation: landscape) {
   .fullscreen .playerContainer {
     width: 50%;
-    left: 50%;
+    inset-inline-start: 50%;
   }
 }
 #playerContent {
@@ -1074,18 +1087,18 @@ export default {
 
 .cover-wrapper {
   bottom: 68px;
-  left: 24px;
+  inset-inline-start: 24px;
   height: var(--cover-image-height-collapsed);
   width: var(--cover-image-width-collapsed);
   transition: all 0.25s cubic-bezier(0.39, 0.575, 0.565, 1);
-  transition-property: left, bottom, width, height;
+  transition-property: inset-inline-start, left, right, bottom, width, height;
   transform-origin: left bottom;
   border-radius: 3px;
   overflow: hidden;
 }
 @media (orientation: landscape) {
   .fullscreen .cover-wrapper {
-    left: 25px !important;
+    inset-inline-start: 25px !important;
     top: 50px;
     width: calc(50% - 25px) !important;
     height: calc(100% - 85px) !important;
@@ -1106,31 +1119,31 @@ export default {
 
 .total-track {
   bottom: 215px;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
 }
 @media (orientation: landscape) {
   .fullscreen .total-track {
-    left: 50%;
+    inset-inline-start: 50%;
     width: 50%;
   }
 }
 
 @media (orientation: landscape) {
   .fullscreen .title-author-texts {
-    left: 50% !important;
+    inset-inline-start: 50% !important;
     width: 50% !important;
   }
 }
 .title-author-texts {
   transition: all 0.15s cubic-bezier(0.39, 0.575, 0.565, 1);
-  transition-property: left, bottom, width, height;
+  transition-property: inset-inline-start, left, right, bottom, width, height;
   transform-origin: left bottom;
 
   width: var(--title-author-width-collapsed);
   bottom: 76px;
-  left: var(--title-author-left-offset-collapsed);
-  text-align: left;
+  inset-inline-start: var(--title-author-left-offset-collapsed);
+  text-align: start;
 }
 .title-author-texts .title-text {
   transition: all 0.15s cubic-bezier(0.39, 0.575, 0.565, 1);
@@ -1158,7 +1171,7 @@ export default {
 .fullscreen .title-author-texts {
   bottom: calc(50% - var(--cover-image-height) / 2 + 50px);
   width: 80%;
-  left: 10%;
+  inset-inline-start: 10%;
   text-align: center;
   padding-bottom: calc(((260px - var(--cover-image-height)) / 260) * 40);
   pointer-events: auto;
@@ -1174,7 +1187,7 @@ export default {
   transition: all 0.15s cubic-bezier(0.39, 0.575, 0.565, 1);
   transition-property: width, bottom;
   width: 128px;
-  padding-right: 24px;
+  padding-inline-end: 24px;
   bottom: 70px;
 }
 #playerControls .jump-icon {
@@ -1208,7 +1221,7 @@ export default {
   margin: 0 auto;
   height: var(--cover-image-height);
   width: var(--cover-image-width);
-  left: calc(50% - (calc(var(--cover-image-width)) / 2));
+  inset-inline-start: calc(50% - (calc(var(--cover-image-width)) / 2));
   bottom: calc(50% + 120px - (calc(var(--cover-image-height)) / 2));
   border-radius: 16px;
   overflow: hidden;
@@ -1219,7 +1232,7 @@ export default {
   padding-left: 24px;
   padding-right: 24px;
   bottom: 78px;
-  left: 0;
+  inset-inline-start: 0;
 }
 .fullscreen #playerControls .jump-icon {
   font-size: 2.4rem;

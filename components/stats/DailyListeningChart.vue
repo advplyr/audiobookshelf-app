@@ -1,7 +1,7 @@
 <template>
   <div class="w-96 my-6 mx-auto">
     <h1 class="text-2xl mb-4">{{ $strings.HeaderStatsMinutesListeningChart }}</h1>
-    <div class="relative w-96 h-72">
+    <div class="relative w-96 h-72" dir="ltr">
       <div class="absolute top-0 left-0">
         <template v-for="lbl in yAxisLabels">
           <div :key="lbl" :style="{ height: lineSpacing + 'px' }" class="flex items-center justify-end">
@@ -25,7 +25,7 @@
       <div class="absolute -bottom-2 left-0 flex ml-6">
         <template v-for="dayObj in last7Days">
           <div :key="dayObj.date" :style="{ width: daySpacing + daySpacing / 14 + 'px' }">
-            <p class="text-sm">{{ dayObj.dayOfWeek.slice(0, 3) }}</p>
+            <p class="text-sm">{{ dayObj.dayLabel }}</p>
           </div>
         </template>
       </div>
@@ -106,6 +106,7 @@ export default {
         var _date = this.$addDaysToToday(i * -1)
         days.push({
           dayOfWeek: this.$formatJsDate(_date, 'EEEE'),
+          dayLabel: this.getDayLabel(_date),
           date: this.$formatJsDate(_date, 'yyyy-MM-dd')
         })
       }
@@ -208,6 +209,11 @@ export default {
     }
   },
   methods: {
+    getDayLabel(date) {
+      const dayOfWeek = this.$formatJsDate(date, 'EEEE')
+      // Names of several words start with the same word in some languages (e.g. Hebrew)
+      return dayOfWeek.includes(' ') ? this.$formatJsDate(date, 'EEEEEE') : dayOfWeek.slice(0, 3)
+    },
     getAngleBetweenPoints(cx, cy, ex, ey) {
       var dy = ey - cy
       var dx = ex - cx

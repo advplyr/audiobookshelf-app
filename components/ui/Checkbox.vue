@@ -53,7 +53,7 @@ export default {
     },
     labelClassname() {
       if (this.labelClass) return this.labelClass
-      var classes = ['pl-1']
+      var classes = ['ps-1']
       if (this.small) classes.push('text-xs md:text-sm')
       return classes.join(' ')
     },

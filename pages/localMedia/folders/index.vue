@@ -11,23 +11,23 @@
       <template v-for="folder in localFolders">
         <nuxt-link :to="`/localMedia/folders/${folder.id}`" :key="folder.id" class="flex items-center px-2 py-4 bg-primary rounded-md border-bg mb-1">
           <span class="material-symbols fill text-xl text-yellow-400">folder</span>
-          <p class="ml-2">{{ folder.name }}</p>
+          <p class="ms-2"><bdi>{{ folder.name }}</bdi></p>
           <div class="flex-grow" />
           <p class="text-sm italic text-fg-muted px-3 capitalize">{{ folder.mediaType }}s</p>
-          <span class="material-symbols text-xl text-fg-muted">arrow_right</span>
+          <span class="material-symbols rtl:-scale-x-100 text-xl text-fg-muted">arrow_right</span>
         </nuxt-link>
       </template>
       <div v-if="!localFolders.length" class="flex justify-center">
         <p class="text-center">{{ $strings.MessageNoMediaFolders }}</p>
       </div>
       <div v-if="!isAndroid10OrBelow || overrideFolderRestriction" class="flex border-t border-fg/10 my-4 py-4">
-        <div class="flex-grow pr-1">
+        <div class="flex-grow pe-1">
           <ui-dropdown v-model="newFolderMediaType" :placeholder="$strings.LabelSelectMediaType" :items="mediaTypeItems" />
         </div>
         <ui-btn small class="w-28" color="success" @click="selectFolder">{{ $strings.ButtonNewFolder }}</ui-btn>
       </div>
       <div v-else class="flex border-t border-fg/10 my-4 py-4">
-        <div class="flex-grow pr-1">
+        <div class="flex-grow pe-1">
           <p class="text-sm">{{ $strings.MessageAndroid10Downloads }}</p>
         </div>
         <ui-btn small class="w-28" color="primary" @click="overrideFolderRestriction = true">{{ $strings.ButtonOverride }}</ui-btn>

@@ -1,7 +1,7 @@
 <template>
   <div id="comic-reader" class="w-full h-full relative">
     <modals-modal v-model="showInfoMenu" height="90%">
-      <div class="w-full h-full overflow-hidden absolute top-0 left-0 flex items-center justify-center" @click.stop="showInfoMenu = false">
+      <div class="w-full h-full overflow-hidden absolute top-0 start-0 flex items-center justify-center" @click.stop="showInfoMenu = false">
         <div class="w-full overflow-x-hidden overflow-y-auto bg-bg rounded-lg border border-border text-fg" style="max-height: 75%" @click.stop>
           <div v-for="key in comicMetadataKeys" :key="key" class="w-full px-2 py-1">
             <p class="text-xs">
@@ -13,19 +13,19 @@
       </div>
     </modals-modal>
 
-    <div class="overflow-hidden m-auto comicwrapper relative">
+    <div dir="ltr" class="overflow-hidden m-auto comicwrapper relative">
       <div class="h-full flex justify-center">
         <img v-if="mainImg" :src="mainImg" class="object-contain comicimg" />
       </div>
 
-      <div v-show="loading" class="w-full h-full absolute top-0 left-0 flex items-center justify-center z-10">
+      <div v-show="loading" class="w-full h-full absolute top-0 start-0 flex items-center justify-center z-10">
         <ui-loading-indicator />
       </div>
     </div>
 
-    <div class="fixed left-0 h-8 w-full bg-bg px-4 flex items-center text-fg-muted transition-transform" :class="showingToolbar ? 'translate-y-0' : isPlayerOpen ? 'translate-y-[120px]' : 'translate-y-32'" :style="{ bottom: isPlayerOpen ? '120px' : '0px' }">
+    <div class="fixed start-0 h-8 w-full bg-bg px-4 flex items-center text-fg-muted transition-transform" :class="showingToolbar ? 'translate-y-0' : isPlayerOpen ? 'translate-y-[120px]' : 'translate-y-32'" :style="{ bottom: isPlayerOpen ? '120px' : '0px' }">
       <div class="flex-grow" />
-      <p class="text-xs">{{ page }} / {{ numPages }}</p>
+      <p dir="ltr" class="text-xs">{{ page }} / {{ numPages }}</p>
     </div>
 
     <modals-dialog v-model="showPageMenu" :items="pageItems" :selected="page" :width="360" item-padding-y="8px" @action="setPage" />
