@@ -42,6 +42,7 @@ public class AbsDatabase: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getLocalLibraryItemByLId", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getLocalLibraryItemsInFolder", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getAllLocalMediaProgress", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getLocalMediaProgressForServerItem", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "removeLocalMediaProgress", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncServerMediaProgressWithLocalMediaProgress", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncLocalSessionsWithServer", returnType: CAPPluginReturnPromise),
@@ -195,6 +196,25 @@ public class AbsDatabase: CAPPlugin, CAPBridgedPlugin {
         } catch {
             AbsLogger.error(message: "Error while loading local media progress", error: error)
             call.resolve(["value": []])
+        }
+    }
+
+    @objc func getLocalMediaProgressForServerItem(_ call: CAPPluginCall) {
+        let libraryItemId = call.getString("libraryItemId", "")
+        let episodeId = call.getString("episodeId", "")
+
+        let localMediaProgress = Database.shared.getAllLocalMediaProgress().first { lmp in
+            lmp.libraryItemId == libraryItemId && (episodeId.isEmpty || lmp.episodeId == episodeId)
+        }
+        guard !libraryItemId.isEmpty, let localMediaProgress = localMediaProgress else {
+            return call.resolve()
+        }
+
+        do {
+            call.resolve(try localMediaProgress.asDictionary())
+        } catch {
+            AbsLogger.error(message: "Error while loading local media progress for server item \(libraryItemId)", error: error)
+            call.resolve()
         }
     }
 
