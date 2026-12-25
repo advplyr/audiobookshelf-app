@@ -124,8 +124,8 @@ export default {
     bookCoverAspectRatio() {
       return this.$store.getters['libraries/getBookCoverAspectRatio']
     },
-    isAdminOrUp() {
-      return this.$store.getters['user/getIsAdminOrUp']
+    userCanDelete() {
+      return this.$store.getters['user/getUserCanDelete']
     },
     isIos() {
       return this.$platform === 'ios'
@@ -303,7 +303,7 @@ export default {
         })
       }
 
-      if (this.isAdminOrUp && this.serverEpisodeId) {
+      if (this.userCanDelete && this.serverEpisodeId) {
         items.push({
           text: this.$strings.ButtonRemoveFromServer,
           value: 'remove_from_server',
@@ -504,7 +504,7 @@ export default {
       } else if (action === 'playlist' && !this.isLocal) {
         this.$store.commit('globals/setSelectedPlaylistItems', [{ libraryItem: this.libraryItem, episode: this.episode }])
         this.$store.commit('globals/setShowPlaylistsAddCreateModal', true)
-      } else if (action === 'remove_from_server' && this.serverEpisodeId && this.isAdminOrUp) {
+      } else if (action === 'remove_from_server' && this.serverEpisodeId && this.userCanDelete) {
         this.deleteEpisodeFromServerClick()
       } else if (action === 'deleteLocal') {
         this.deleteLocalEpisode()
