@@ -49,6 +49,13 @@ export default {
             text: this.$strings.ButtonLatest
           },
           {
+            to: '/bookshelf/continue',
+            routeName: 'bookshelf-continue',
+            iconPack: 'material-symbols',
+            icon: 'history',
+            text: this.$strings.HeaderContinueListening
+          },
+          {
             to: '/bookshelf/library',
             routeName: 'bookshelf-library',
             iconPack: 'abs-icons',
