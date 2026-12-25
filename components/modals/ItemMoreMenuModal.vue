@@ -9,6 +9,7 @@
 <script>
 import { Dialog } from '@capacitor/dialog'
 import { AbsFileSystem } from '@/plugins/capacitor'
+import { canOpenInSpeechify, openInSpeechify } from '@/plugins/capacitor/AbsSpeechify'
 
 export default {
   props: {
@@ -94,6 +95,15 @@ export default {
             icon: 'send'
           })
         }
+      }
+
+      // An on-device copy works offline; otherwise the server copy is downloaded
+      if (this.$platform === 'android' && canOpenInSpeechify(this.speechifyEbookFile)) {
+        items.push({
+          text: this.$strings.ButtonOpenInSpeechify,
+          value: 'speechify',
+          icon: 'record_voice_over'
+        })
       }
 
       // If on playlist page show remove from playlist option
@@ -222,6 +232,11 @@ export default {
     ebookFile() {
       return this.media.ebookFile
     },
+    speechifyEbookFile() {
+      const localEbookFile = this.localLibraryItem?.media?.ebookFile
+      if (localEbookFile) return localEbookFile
+      return this.serverLibraryItemId ? this.ebookFile : null
+    },
     localItemProgress() {
       if (this.isPodcast) {
         if (!this.localEpisodeId) return null
@@ -293,6 +308,8 @@ export default {
         this.clickRSSFeed()
       } else if (action === 'sendEbook') {
         this.showSendEbookDevicesModal = true
+      } else if (action === 'speechify') {
+        openInSpeechify(this, this.serverLibraryItemId, this.speechifyEbookFile)
       } else if (action === 'openWebClient') {
         this.$store.dispatch('user/openWebClient', `/item/${this.serverLibraryItemId}`)
       }

@@ -11,6 +11,8 @@
 </template>
 
 <script>
+import { canOpenInSpeechify } from '@/plugins/capacitor/AbsSpeechify'
+
 export default {
   props: {
     libraryItemId: String,
@@ -39,6 +41,12 @@ export default {
         items.push({
           text: this.isPrimary ? this.$strings.LabelSetEbookAsSupplementary : this.$strings.LabelSetEbookAsPrimary,
           value: 'updateStatus'
+        })
+      }
+      if (this.$platform === 'android' && canOpenInSpeechify(this.file)) {
+        items.push({
+          text: this.$strings.ButtonOpenInSpeechify,
+          value: 'speechify'
         })
       }
       return items
