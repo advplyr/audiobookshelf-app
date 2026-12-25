@@ -2,11 +2,9 @@ package com.audiobookshelf.app.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import android.support.v4.media.MediaMetadataCompat
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toFile
 import com.audiobookshelf.app.BuildConfig
@@ -229,10 +227,26 @@ class PlaybackSession(
                     .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_DESCRIPTION, displayAuthor)
                     .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, id)
                       .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, totalDurationMs)
-                    .putString(
-                            MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI,
-                            coverUri.toString()
-                    )
+
+    val hasLocalCover = localLibraryItem?.coverContentUrl != null
+
+    // A copy of the session (see clone) has no bitmap yet. Without one, SystemUI decodes the cover URI itself,
+    // which crashes it for covers without a usable color space.
+    if (resolvedCoverBitmap == null && hasLocalCover) {
+      resolvedCoverBitmap =
+        try {
+          decodeLocalCoverBitmap(ctx, coverUri)
+        } catch (e: Exception) {
+          Log.e("PlaybackSession", "Failed to decode local cover $coverUri", e)
+          null
+        }
+    }
+
+    // SystemUI on Android 17 decodes the icon URI itself even when a bitmap is set. Local covers are
+    // always passed as a bitmap, so they do not need the URI.
+    if (resolvedCoverBitmap == null || !hasLocalCover) {
+      metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, coverUri.toString())
+    }
 
     if (resolvedCoverBitmap != null) {
       metadataBuilder
@@ -263,14 +277,7 @@ class PlaybackSession(
 
     // Local covers get bitmap synchronously, no async fetch needed
     if (localLibraryItem?.coverContentUrl != null) {
-      resolvedCoverBitmap =
-              if (Build.VERSION.SDK_INT < 28) {
-                MediaStore.Images.Media.getBitmap(ctx.contentResolver, coverUri)
-              } else {
-                val source: ImageDecoder.Source =
-                        ImageDecoder.createSource(ctx.contentResolver, coverUri)
-                ImageDecoder.decodeBitmap(source)
-              }
+      resolvedCoverBitmap = decodeLocalCoverBitmap(ctx, coverUri)
       onArtResolved()
       return null
     }
