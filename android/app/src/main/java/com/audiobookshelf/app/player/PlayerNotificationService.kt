@@ -27,6 +27,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.media.MediaBrowserServiceCompat
 import androidx.media.utils.MediaConstants
+import androidx.mediarouter.media.MediaRouter
 import com.audiobookshelf.app.BuildConfig
 import com.audiobookshelf.app.R
 import com.audiobookshelf.app.data.*
@@ -42,6 +43,7 @@ import com.audiobookshelf.app.plugins.AbsLogger
 import com.audiobookshelf.app.server.ApiHandler
 import com.google.android.exoplayer2.*
 import com.google.android.exoplayer2.audio.AudioAttributes
+import com.google.android.exoplayer2.ext.cast.SessionAvailabilityListener
 import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector
 import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector.CustomActionProvider
 import com.google.android.exoplayer2.ext.mediasession.TimelineQueueNavigator
@@ -52,6 +54,10 @@ import com.google.android.exoplayer2.source.ProgressiveMediaSource
 import com.google.android.exoplayer2.source.hls.HlsMediaSource
 import com.google.android.exoplayer2.ui.PlayerNotificationManager
 import com.google.android.exoplayer2.upstream.*
+import com.google.android.gms.cast.CastDevice
+import com.google.android.gms.cast.framework.CastContext
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import java.util.*
 import kotlin.concurrent.schedule
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +93,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     fun onLocalMediaProgressUpdate(localMediaProgress: LocalMediaProgress)
     fun onPlaybackFailed(errorMessage: String)
     fun onMediaPlayerChanged(mediaPlayer: String)
+    fun onCastReconnecting(reconnecting: Boolean)
     fun onProgressSyncFailing()
     fun onProgressSyncSuccess()
     fun onNetworkMeteredChanged(isUnmetered: Boolean)
@@ -123,6 +130,12 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
   private val metadataScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
   private var metadataArtJob: Job? = null
+  // Bumped by each cast decision request and each load; a deferred decision runs only if still latest
+  private var castDecisionGeneration = 0
+  private val castRejoin = CastRejoin { SystemClock.elapsedRealtime() }
+  private val castRejoinHandler = Handler(Looper.getMainLooper())
+  private var castRejoinCallback: MediaRouter.Callback? = null
+  private val castRejoinExpiry = Runnable { cancelCastRejoin("window expired") }
 
   private var isAndroidAuto = false
 
@@ -203,6 +216,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
     playerNotificationManager.setPlayer(null)
     mPlayer.release()
+    cancelCastRejoin("service destroyed")
     castPlayer?.release()
     mediaSession.release()
     mediaProgressSyncer.reset()
@@ -383,6 +397,135 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
     initializeMPlayer()
     currentPlayer = mPlayer
+
+    initCastPlayer()
+  }
+
+  private fun initCastPlayer() {
+    val statusCode = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this)
+    if (statusCode != ConnectionResult.SUCCESS) {
+      Log.w(tag, "initCastPlayer: Google Play Services not available")
+      return
+    }
+
+    val castContext =
+            try {
+              CastContext.getSharedInstance(applicationContext)
+            } catch (e: Exception) {
+              Log.e(tag, "initCastPlayer: CastContext not available", e)
+              return
+            }
+    castPlayer =
+            CastPlayer(castContext).apply {
+              addListener(PlayerListener(this@PlayerNotificationService))
+              setSessionAvailabilityListener(
+                      object : SessionAvailabilityListener {
+                        override fun onCastSessionAvailable() {
+                          Log.d(tag, "SessionAvailabilityListener: onCastSessionAvailable")
+                          Handler(Looper.getMainLooper()).post {
+                            castRejoin.onSessionStarted()
+                            if (!castRejoin.isRejoining) cancelCastRejoin("another cast session started")
+                            switchToPlayer(true)
+                          }
+                        }
+
+                        override fun onCastSessionUnavailable() {
+                          Log.d(tag, "SessionAvailabilityListener: onCastSessionUnavailable")
+                          Handler(Looper.getMainLooper()).post { switchToPlayer(false) }
+                        }
+                      }
+              )
+              onSuspendChanged = {
+                if (it) castRejoin.onConnectionLost()
+                clientEventEmitter?.onCastReconnecting(it)
+              }
+              onCastSessionEnded = { error, deviceId -> onCastSessionEnded(error, deviceId) }
+            }
+    mPlayer.addListener(
+            object : Player.Listener {
+              override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) cancelCastRejoin("local playback started")
+              }
+            }
+    )
+  }
+
+  /** Called where the user or the app ends the cast session, so that end is not rejoined. */
+  fun onCastStopRequested(reason: String) {
+    cancelCastRejoin(reason)
+    castRejoin.onStopRequested()
+  }
+
+  private fun onCastSessionEnded(error: Int, deviceId: String?) {
+    castRejoin.onSessionEnded(deviceId)
+    if (castRejoin.attemptsUsedUp()) {
+      return cancelCastRejoin("select failed ${CastRejoin.MAX_SELECT_ATTEMPTS} times, error $error")
+    }
+    val pending = castRejoin.pendingDeviceId() ?: return
+    Log.d(tag, "castRejoin: session ended with error $error, device $deviceId, wait for $pending")
+    val selector = castPlayer?.castContext?.mergedSelector
+    if (castRejoinCallback == null && selector != null) {
+      val callback =
+              object : MediaRouter.Callback() {
+                override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) =
+                        onCastRejoinRoute(router, route)
+
+                override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) =
+                        onCastRejoinRoute(router, route)
+              }
+      MediaRouter.getInstance(this)
+              .addCallback(selector, callback, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY)
+      castRejoinCallback = callback
+    }
+    // A failed start (null device) keeps the window of the end that set it
+    if (deviceId != null) {
+      castRejoinHandler.removeCallbacks(castRejoinExpiry)
+      castRejoinHandler.postDelayed(castRejoinExpiry, CastRejoin.REJOIN_WINDOW_MS)
+    }
+  }
+
+  private fun onCastRejoinNetworkBack() {
+    val pending = castRejoin.pendingDeviceId() ?: return
+    if (castRejoin.isRejoining) return
+    val router = MediaRouter.getInstance(this)
+    val route = router.routes.find { CastDevice.getFromBundle(it.extras)?.deviceId == pending }
+    Log.d(tag, "castRejoin: network back, route ${route?.name}")
+    route?.let { onCastRejoinRoute(router, it) }
+  }
+
+  private fun onCastRejoinRoute(router: MediaRouter, route: MediaRouter.RouteInfo) {
+    val pending = castRejoin.pendingDeviceId() ?: return cancelCastRejoin("window expired")
+    val deviceId = CastDevice.getFromBundle(route.extras)?.deviceId
+    if (deviceId != pending) return
+    Log.d(
+            tag,
+            "castRejoin: route ${route.name} enabled=${route.isEnabled} state=${route.connectionState} description=${route.description}"
+    )
+    val title = (currentPlaybackSession ?: DeviceManager.deviceData.lastPlaybackSession)?.displayTitle
+    if (!castRejoin.shouldSelect(deviceId, route.isEnabled, route.description?.toString(), title)) return
+    Log.d(tag, "castRejoin: select ${route.name}")
+    castRejoin.onRejoinStarted()
+    CastTiming.start()
+    stopCastRejoinScan()
+    router.selectRoute(route)
+  }
+
+  /** Safe from any thread: MediaRouter needs the main thread. */
+  fun cancelCastRejoin(reason: String) {
+    if (Looper.myLooper() != Looper.getMainLooper()) {
+      castRejoinHandler.post { cancelCastRejoin(reason) }
+      return
+    }
+    if (castRejoin.pendingDeviceId() == null && castRejoinCallback == null && !castRejoin.isRejoining) return
+    Log.d(tag, "castRejoin: cancel, $reason")
+    castRejoin.cancel()
+    castRejoinHandler.removeCallbacks(castRejoinExpiry)
+    stopCastRejoinScan()
+  }
+
+  private fun stopCastRejoinScan() {
+    castRejoinCallback?.let { MediaRouter.getInstance(this).removeCallback(it) }
+    castRejoinCallback = null
   }
 
   private fun initializeMPlayer() {
@@ -425,12 +568,8 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
           playWhenReady: Boolean,
           playbackRate: Float?
   ) {
-    if (!isStarted) {
-      Log.i(tag, "preparePlayer: foreground service not started - Starting service --")
-      Intent(ctx, PlayerNotificationService::class.java).also { intent ->
-        ContextCompat.startForegroundService(ctx, intent)
-      }
-    }
+    castDecisionGeneration++
+    startServiceIfNotStarted()
 
     // TODO: When an item isFinished the currentTime should be reset to 0
     //        will reset the time if currentTime is within 5s of duration (for android auto)
@@ -467,24 +606,8 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       playerNotificationManager.setPlayer(castPlayer)
     }
 
-    currentPlaybackSession = playbackSession
-    DeviceManager.setLastPlaybackSession(
-            playbackSession
-    ) // Save playback session to use when app is closed
-
-    metadataArtJob?.cancel()
-    metadataArtJob =
-            playbackSession.resolveCoverBitmapAsync(ctx, metadataScope) {
-              mediaSessionConnector.invalidateMediaSessionMetadata()
-            }
-    mediaSessionConnector.invalidateMediaSessionMetadata()
-
+    publishPlaybackSession(playbackSession)
     AbsLogger.info("PlayerNotificationService", "preparePlayer: Started playback session for item ${currentPlaybackSession?.mediaItemId}. MediaPlayer ${currentPlaybackSession?.mediaPlayer}")
-    // Notify client
-    clientEventEmitter?.onPlaybackSession(playbackSession)
-
-    // Update widget
-    DeviceManager.widgetUpdater?.onPlayerChanged(this)
 
     if (mediaItems.isEmpty()) {
       Log.e(tag, "Invalid playback session no media items to play")
@@ -577,6 +700,125 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
               playbackRateToUse,
               mediaType
       )
+    }
+  }
+
+  private fun startServiceIfNotStarted() {
+    if (!isStarted) {
+      Log.i(tag, "preparePlayer: foreground service not started - Starting service --")
+      Intent(ctx, PlayerNotificationService::class.java).also { intent ->
+        ContextCompat.startForegroundService(ctx, intent)
+      }
+    }
+  }
+
+  private fun publishPlaybackSession(playbackSession: PlaybackSession) {
+    currentPlaybackSession = playbackSession
+    DeviceManager.setLastPlaybackSession(
+            playbackSession
+    ) // Save playback session to use when app is closed
+
+    metadataArtJob?.cancel()
+    metadataArtJob =
+            playbackSession.resolveCoverBitmapAsync(ctx, metadataScope) {
+              mediaSessionConnector.invalidateMediaSessionMetadata()
+            }
+    mediaSessionConnector.invalidateMediaSessionMetadata()
+
+    // Notify client
+    clientEventEmitter?.onPlaybackSession(playbackSession)
+
+    // Update widget
+    DeviceManager.widgetUpdater?.onPlayerChanged(this)
+  }
+
+  /** Takes over the media the receiver already plays, without a load. */
+  private fun attachToReceiver(playbackSession: PlaybackSession, castPlayer: CastPlayer) {
+    startServiceIfNotStarted()
+    isClosed = false
+    val isPlaying = castPlayer.receiverIsPlaying()
+    val sessionTimeMs = playbackSession.currentTimeMs
+    // getCurrentTime() reads the track offsets of the current session
+    currentPlaybackSession = playbackSession
+    val receiverTimeMs = getCurrentTime()
+    val seekReceiver = !isPlaying && receiverTimeMs < sessionTimeMs
+    if (seekReceiver) {
+      Log.d(tag, "attachToReceiver: receiver paused behind at $receiverTimeMs, seek it to $sessionTimeMs")
+    } else {
+      Log.d(tag, "attachToReceiver: take receiver time $receiverTimeMs, playing=$isPlaying")
+      playbackSession.currentTime = receiverTimeMs / 1000.0
+    }
+    playbackSession.mediaPlayer = PLAYER_CAST
+    setMediaSessionConnectorCustomActions(playbackSession)
+    publishPlaybackSession(playbackSession)
+
+    // Keep PlayerListener in step, so it does not drop the receiver's next pause
+    PlayerListener.lazyIsPlaying = isPlaying
+    clientEventEmitter?.onPlayingUpdate(isPlaying)
+    if (isPlaying) mediaProgressSyncer.play(playbackSession)
+    sendClientMetadata(PlayerState.READY)
+
+    if (seekReceiver) {
+      seekPlayer(sessionTimeMs)
+      mediaProgressSyncer.seek(sessionTimeMs / 1000.0)
+    }
+  }
+
+  private fun joinCastReceiver(wasPlaying: Boolean, generation: Int) {
+    // A superseded decision must not touch the rejoin state of the newer one
+    if (generation != castDecisionGeneration) {
+      Log.d(tag, "switchToPlayer: cast attach decision $generation superseded by $castDecisionGeneration")
+      return
+    }
+    val isRejoining = castRejoin.isRejoining
+    // Cancelled between the route select and now
+    val rejoinCancelled = castRejoin.pendingDeviceId() == null
+    if (isRejoining) cancelCastRejoin("rejoin session started")
+    castRejoin.isRejoining = false
+    val castPlayer = castPlayer ?: return
+    // The session can end while the receiver answers the status request
+    if (currentPlayer != castPlayer) return
+
+    fun ref(session: PlaybackSession?) =
+            session?.let { CastMediaRef(it.id, it.libraryItemId, it.episodeId) }
+    val current = currentPlaybackSession
+    val saved = DeviceManager.deviceData.lastPlaybackSession?.takeIf { !it.isLocal }
+    val receiver = castPlayer.receiverMediaRef()
+    val decision = decideCastAttach(receiver, ref(current), ref(saved))
+    Log.d(
+            tag,
+            "switchToPlayer: cast attach $decision receiver=$receiver current=${current?.id} saved=${saved?.id}"
+    )
+    CastTiming.stage("DECIDED $decision")
+
+    if (isRejoining &&
+                    (rejoinCancelled || decision != CastAttach.ATTACH_CURRENT && decision != CastAttach.ATTACH_SAVED)
+    ) {
+      Log.d(tag, "castRejoin: end the new session, decision $decision, cancelled $rejoinCancelled")
+      onCastStopRequested("rejoin only attaches")
+      castPlayer.castContext.sessionManager.endCurrentSession(false)
+      return
+    }
+
+    // The queue ids did not come in time: without the timeline the receiver time is unknown
+    if (decision != CastAttach.LOAD && decision != CastAttach.NONE && castPlayer.mediaItemCount == 0) {
+      Log.d(tag, "switchToPlayer: cast attach $decision without receiver queue ids, load at session time")
+      reloadSession(if (decision == CastAttach.ATTACH_SAVED) saved else current, wasPlaying, wasPlaying)
+      return
+    }
+
+    when (decision) {
+      CastAttach.ATTACH_CURRENT -> current?.let { attachToReceiver(it, castPlayer) }
+      CastAttach.ATTACH_SAVED -> saved?.let { attachToReceiver(it, castPlayer) }
+      CastAttach.LOAD_AT_RECEIVER_POSITION ->
+              current?.let {
+                val isPlaying = castPlayer.receiverIsPlaying()
+                val receiverTimeMs = getCurrentTime()
+                if (isPlaying || receiverTimeMs > it.currentTimeMs) it.currentTime = receiverTimeMs / 1000.0
+                preparePlayer(it, isPlaying, null)
+              }
+      CastAttach.LOAD -> reloadSession(current ?: saved, wasPlaying, wasPlaying)
+      CastAttach.NONE -> {}
     }
   }
 
@@ -744,14 +986,24 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
     clientEventEmitter?.onMediaPlayerChanged(getMediaPlayer())
 
-    currentPlaybackSession?.let {
-      Log.d(tag, "switchToPlayer: Starting new playback session ${it.displayTitle}")
-      if (wasPlaying) { // media is paused when switching players
+    if (useCastPlayer) {
+      val generation = ++castDecisionGeneration
+      castPlayer?.whenReceiverStatusKnown { joinCastReceiver(wasPlaying, generation) }
+    } else {
+      reloadSession(currentPlaybackSession, wasPlaying, false)
+    }
+  }
+
+  /** [playWhenReady] false: a switch to the phone pauses, so a lost cast does not start the phone speaker. */
+  private fun reloadSession(session: PlaybackSession?, wasPlaying: Boolean, playWhenReady: Boolean) {
+    session?.let {
+      Log.d(tag, "switchToPlayer: Starting new playback session ${it.displayTitle} playWhenReady=$playWhenReady")
+      if (wasPlaying && !playWhenReady) {
         clientEventEmitter?.onPlayingUpdate(false)
       }
 
       // TODO: Start a new playback session here instead of using the existing
-      preparePlayer(it, false, null)
+      preparePlayer(it, playWhenReady, null)
     }
   }
 
@@ -801,13 +1053,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
   }
 
   private fun getBufferedTime(): Long {
-    return if (currentPlayer.mediaItemCount > 1) {
-      val windowIndex = currentPlayer.currentMediaItemIndex
-      val currentTrackStartOffset = currentPlaybackSession?.getTrackStartOffsetMs(windowIndex) ?: 0L
-      currentPlayer.bufferedPosition + currentTrackStartOffset
-    } else {
-      currentPlayer.bufferedPosition
-    }
+    return currentPlayer.bufferedPosition + getCurrentTrackStartOffsetMs()
   }
 
   fun getBufferedTimeSeconds(): Double {
@@ -1026,6 +1272,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
   fun closePlayback(calledOnError: Boolean? = false) {
     Log.d(tag, "closePlayback")
+    castDecisionGeneration++
     val config = DeviceManager.serverConnectionConfig
 
     val isLocal = mediaProgressSyncer.currentIsLocal
@@ -2074,12 +2321,26 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
   private val networkCallback =
           object : ConnectivityManager.NetworkCallback() {
+            // Only these can carry a cast; all callbacks run on one connectivity thread
+            private val castCapableNetworks = mutableSetOf<Network>()
+
+            override fun onLost(network: Network) {
+              if (castCapableNetworks.remove(network)) castRejoinHandler.post { castRejoin.onConnectionLost() }
+            }
+
             // Network capabilities have changed for the network
             override fun onCapabilitiesChanged(
                     network: Network,
                     networkCapabilities: NetworkCapabilities
             ) {
               super.onCapabilitiesChanged(network, networkCapabilities)
+              if (networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                              networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+              ) {
+                castCapableNetworks.add(network)
+              } else {
+                castCapableNetworks.remove(network)
+              }
 
               isUnmeteredNetwork =
                       networkCapabilities.hasCapability(
@@ -2098,6 +2359,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
               )
               clientEventEmitter?.onNetworkMeteredChanged(isUnmeteredNetwork)
               if (hasNetworkConnectivity) {
+                castRejoinHandler.post { onCastRejoinNetworkBack() }
                 // Force android auto loading if libraries are empty.
                 // Lack of network connectivity is most likely reason for libraries being empty
                 if (isBrowseTreeInitialized() &&

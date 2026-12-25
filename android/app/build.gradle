@@ -24,6 +24,9 @@ kotlin {
 
 android {
   namespace 'com.audiobookshelf.app'
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
   buildFeatures {
     viewBinding true
     buildConfig true
@@ -81,6 +84,9 @@ configurations.configureEach {
 }
 
 dependencies {
+  testImplementation "junit:junit:$junitVersion"
+  // Real org.json: the android.jar stub returns defaults, so JSON tests would pass without checking.
+  testImplementation "org.json:json:20240303"
   implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
   implementation fileTree(include: ['*.jar'], dir: 'libs')
   implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
