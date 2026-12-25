@@ -60,7 +60,11 @@ class LocalMediaProgress(
     currentTime = playbackSession.currentTime
     progress = playbackSession.progress
     lastUpdate = playbackSession.updatedAt
-    isFinished = playbackSession.progress >= 0.99
+    // Finished when less than 10 s remain, the server's default (markAsFinishedTimeRemaining).
+    // A percentage is too wide on long books: 1% of a 20 h book is 12 min, and a finished
+    // download restarts from the beginning.
+    val totalDuration = playbackSession.getTotalDuration()
+    isFinished = totalDuration > 0 && totalDuration - playbackSession.currentTime < 10.0
     finishedAt = if (isFinished) lastUpdate else null
   }
 
