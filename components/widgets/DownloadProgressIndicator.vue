@@ -70,7 +70,13 @@ export default {
     onDownloadItem(downloadItem) {
       console.log('DownloadProgressIndicator onDownloadItem', JSON.stringify(downloadItem))
 
-      downloadItem.itemProgress = 0
+      let totalBytes = 0
+      let totalBytesDownloaded = 0
+      downloadItem.downloadItemParts.forEach((dip) => {
+        totalBytes += Number(dip.fileSize)
+        totalBytesDownloaded += Number(dip.bytesDownloaded)
+      })
+      downloadItem.itemProgress = totalBytes > 0 ? Math.min(1, totalBytesDownloaded / totalBytes) : 0
       downloadItem.episodes = downloadItem.downloadItemParts.filter((dip) => dip.episode).map((dip) => dip.episode)
 
       this.$store.commit('globals/addUpdateItemDownload', downloadItem)
@@ -79,7 +85,11 @@ export default {
       this.$store.commit('globals/updateDownloadItemPart', itemPart)
     },
     onQueueChanged(data) {
-      if (!data.hasWork) this.$store.commit('globals/clearItemDownloads')
+      this.$store.commit('globals/setDownloadsWaitingForNetwork', data.waitingForNetwork)
+      this.$store.commit('globals/setDownloadsRetrying', data.retrying)
+      // Android sends the ids still queued (including failed items), so only those stay in the store
+      if (Array.isArray(data.downloadItemIds)) this.$store.commit('globals/pruneItemDownloads', data.downloadItemIds)
+      else if (!data.hasWork) this.$store.commit('globals/clearItemDownloads')
     }
   },
   async mounted() {

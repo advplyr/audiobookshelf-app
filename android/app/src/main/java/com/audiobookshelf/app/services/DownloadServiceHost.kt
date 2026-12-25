@@ -43,6 +43,7 @@ object DownloadServiceHost {
       val appContext = context.applicationContext
       DbManager.initialize(appContext)
       manager = DownloadItemManager(FolderScanner(appContext), appContext, ForwardingEmitter)
+      manager!!.registerNetworkCallback()
       restoreJob = scope.launch {
         try {
           if (DeviceManager.dbManager.ensureValidDownloadQueue()) {
@@ -110,6 +111,14 @@ object DownloadServiceHost {
       } else {
         callback(ExistingDownloadResult.SERVICE_START_FAILED)
       }
+    }
+  }
+
+  fun cancelItem(context: Context, downloadItemId: String, callback: (Boolean) -> Unit) {
+    val queue = ensure(context)
+    scope.launch {
+      restoreJob?.join()
+      callback(queue.removeDownloadItem(downloadItemId))
     }
   }
 
@@ -197,8 +206,8 @@ object DownloadServiceHost {
     override fun onDownloadItemComplete(jsobj: JSObject) {
       if (bridgeReady) bridgeEmitter.onDownloadItemComplete(jsobj) else deferredCompletions.add(jsobj)
     }
-    override fun onQueueChanged(hasWork: Boolean) {
-      bridgeEmitter.onQueueChanged(hasWork)
+    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean, retrying: Boolean) {
+      bridgeEmitter.onQueueChanged(hasWork, downloadItemIds, waitingForNetwork, retrying)
       service?.onQueueChanged(hasWork)
     }
   }
@@ -207,7 +216,7 @@ object DownloadServiceHost {
     override fun onDownloadItem(downloadItem: DownloadItem) = Unit
     override fun onDownloadItemPartUpdate(downloadItemPart: com.audiobookshelf.app.models.DownloadItemPart) = Unit
     override fun onDownloadItemComplete(jsobj: JSObject) = Unit
-    override fun onQueueChanged(hasWork: Boolean) = Unit
+    override fun onQueueChanged(hasWork: Boolean, downloadItemIds: List<String>, waitingForNetwork: Boolean, retrying: Boolean) = Unit
   }
 
   private const val NOTIFICATION_PREFERENCES = "download_notifications"
