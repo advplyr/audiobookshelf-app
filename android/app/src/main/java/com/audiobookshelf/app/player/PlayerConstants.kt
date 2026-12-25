@@ -19,3 +19,6 @@ const val ANDROID_AUTO_SIMULATOR_PKG_NAME = "com.google.android.autosimulator"
 const val ANDROID_WEARABLE_PKG_NAME = "com.google.android.wearable.app"
 const val ANDROID_GSEARCH_PKG_NAME = "com.google.android.googlequicksearchbox"
 const val ANDROID_AUTOMOTIVE_PKG_NAME = "com.google.android.carassistant"
+// myCar: open-source Android Auto host (https://github.com/SirioNero/MyCar)
+const val MYCAR_PKG_NAME = "io.github.sirionero.mycar"
+const val MYCAR_DEBUG_PKG_NAME = "io.github.sirionero.mycar.dev"
