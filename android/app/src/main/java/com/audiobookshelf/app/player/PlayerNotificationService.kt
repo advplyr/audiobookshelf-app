@@ -40,18 +40,23 @@ import com.audiobookshelf.app.media.getUriToAbsIconDrawable
 import com.audiobookshelf.app.media.getUriToDrawable
 import com.audiobookshelf.app.plugins.AbsLogger
 import com.audiobookshelf.app.server.ApiHandler
+import com.audiobookshelf.app.server.CustomHeadersInterceptor
+import com.audiobookshelf.app.server.WebViewCookieJar
 import com.google.android.exoplayer2.*
 import com.google.android.exoplayer2.audio.AudioAttributes
 import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector
 import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector.CustomActionProvider
 import com.google.android.exoplayer2.ext.mediasession.TimelineQueueNavigator
+import com.google.android.exoplayer2.ext.okhttp.OkHttpDataSource
 import com.google.android.exoplayer2.extractor.DefaultExtractorsFactory
 import com.google.android.exoplayer2.extractor.mp3.Mp3Extractor
+import com.google.android.exoplayer2.source.DefaultMediaSourceFactory
 import com.google.android.exoplayer2.source.MediaSource
 import com.google.android.exoplayer2.source.ProgressiveMediaSource
 import com.google.android.exoplayer2.source.hls.HlsMediaSource
 import com.google.android.exoplayer2.ui.PlayerNotificationManager
 import com.google.android.exoplayer2.upstream.*
+import okhttp3.OkHttpClient
 import java.util.*
 import kotlin.concurrent.schedule
 import kotlinx.coroutines.CoroutineScope
@@ -110,6 +115,11 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
   lateinit var mPlayer: ExoPlayer
   lateinit var currentPlayer: Player
   var castPlayer: CastPlayer? = null
+
+  // OkHttp runs the interceptor on every redirect. followSslRedirects(false) keeps ExoPlayer's default.
+  private val streamClient = OkHttpClient.Builder().addNetworkInterceptor(CustomHeadersInterceptor()).followSslRedirects(false).cookieJar(WebViewCookieJar).build()
+  // Also used for the tracks added with addMediaItems
+  private val httpDataSourceFactory = OkHttpDataSource.Factory(streamClient)
 
   lateinit var sleepTimerManager: SleepTimerManager
   lateinit var mediaProgressSyncer: MediaProgressSyncer
@@ -398,6 +408,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
     mPlayer =
             ExoPlayer.Builder(this)
+                    .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpDataSourceFactory)))
                     .setLoadControl(customLoadControl)
                     .setSeekBackIncrementMs(deviceSettings.jumpBackwardsTimeMs)
                     .setSeekForwardIncrementMs(deviceSettings.jumpForwardTimeMs)
@@ -513,8 +524,6 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
                         .createMediaSource(mediaItems[0])
       } else if (!playbackSession.isHLS) {
         AbsLogger.info("PlayerNotificationService", "preparePlayer: Direct playing item ${currentPlaybackSession?.mediaItemId}.")
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
-
         val extractorsFactory = DefaultExtractorsFactory()
         extractorsFactory.setConstantBitrateSeekingEnabled(true)
 
@@ -524,18 +533,16 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
           extractorsFactory.setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
         }
 
-        dataSourceFactory.setUserAgent(channelId)
+        httpDataSourceFactory.setUserAgent(channelId)
+        httpDataSourceFactory.setDefaultRequestProperties(emptyMap()) // drops the Authorization of an earlier HLS stream
         mediaSource =
-                ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
+                ProgressiveMediaSource.Factory(httpDataSourceFactory, extractorsFactory)
                         .createMediaSource(mediaItems[0])
       } else {
         AbsLogger.info("PlayerNotificationService", "preparePlayer: Playing HLS stream of item ${currentPlaybackSession?.mediaItemId}.")
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
-        dataSourceFactory.setUserAgent(channelId)
-        dataSourceFactory.setDefaultRequestProperties(
-                hashMapOf("Authorization" to "Bearer ${DeviceManager.token}")
-        )
-        mediaSource = HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItems[0])
+        httpDataSourceFactory.setUserAgent(channelId)
+        httpDataSourceFactory.setDefaultRequestProperties(mapOf("Authorization" to "Bearer ${DeviceManager.token}"))
+        mediaSource = HlsMediaSource.Factory(httpDataSourceFactory).createMediaSource(mediaItems[0])
       }
       mPlayer.setMediaSource(mediaSource)
 

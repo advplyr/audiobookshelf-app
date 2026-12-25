@@ -73,6 +73,16 @@ public class AbsDownloader: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDeleg
                 throw LibraryItemDownloadError.downloadItemPartNotFound
             }
 
+            // Don't replace an existing file with an error page
+            guard isAcceptedDownloadResponse(downloadTask, serverAddress: downloadItem.serverAddress) else {
+                try realm.write {
+                    liveDownloadItemPart.completed = true
+                    liveDownloadItemPart.failed = true
+                }
+                AbsLogger.error(message: "Download rejected for \(liveDownloadItemPart.filename ?? partId): unexpected response")
+                throw LibraryItemDownloadError.failedDownload
+            }
+
             try realm.write {
                 liveDownloadItemPart.bytesDownloaded = liveDownloadItemPart.fileSize
                 liveDownloadItemPart.progress = 100
@@ -248,7 +258,7 @@ public class AbsDownloader: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDeleg
                 var coverFile: String?
                 
                 // Assemble the local library item
-                let files = downloadItem.downloadItemParts.enumerated().compactMap { _, part -> LocalFile? in
+                let files = downloadItem.downloadItemParts.filter({ $0.failed == false }).enumerated().compactMap { _, part -> LocalFile? in
                     var mimeType = part.mimeType()
                     if part.filename == "cover.jpg" {
                         coverFile = part.destinationUri
@@ -370,14 +380,8 @@ public class AbsDownloader: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDeleg
         try Database.shared.saveDownloadItem(downloadItem)
 
         // Add all tasks to the download queue
-        downloadQueueLock.lock()
-        pendingDownloadTasks.append(contentsOf: tasks)
-        downloadQueueLock.unlock()
-
         AbsLogger.info(message: "Added \(tasks.count) tasks to download queue. Starting downloads...")
-
-        // Start downloading (up to maxConcurrentDownloads at a time)
-        startNextDownloadInQueue()
+        queueDownloadTasks(tasks, serverAddress: downloadItem.serverAddress)
     }
     
     private func startLibraryItemTrackDownload(downloadItemId: String, item: LibraryItem, position: Int, track: AudioTrack, episode: PodcastEpisode?) throws -> DownloadItemPartTask {
@@ -392,7 +396,7 @@ public class AbsDownloader: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDeleg
         let itemDirectory = try createLibraryItemFileDirectory(item: item)
         let localUrl = "\(itemDirectory)/\(filename)"
 
-        let task = session.downloadTask(with: serverUrl)
+        let task = serverDownloadTask(url: serverUrl)
         let part = DownloadItemPart(downloadItemId: downloadItemId, filename: filename, destination: localUrl, itemTitle: track.title ?? "Unknown", serverPath: Store.serverConfig!.address, audioTrack: track, episode: episode, ebookFile: nil, size: track.metadata?.size ?? 0)
 
         // Store the id on the task so the download item can be pulled from the database later
@@ -408,7 +412,7 @@ public class AbsDownloader: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDeleg
         let localUrl = "\(itemDirectory)/\(filename)"
 
         let part = DownloadItemPart(downloadItemId: downloadItemId, filename: filename, destination: localUrl, itemTitle: filename, serverPath: serverPath, audioTrack: nil, episode: nil, ebookFile: ebookFile, size: ebookFile.metadata?.size ?? 0)
-        let task = session.downloadTask(with: part.downloadURL!)
+        let task = serverDownloadTask(url: part.downloadURL!)
 
         // Store the id on the task so the download item can be pulled from the database later
         task.taskDescription = part.id
@@ -428,7 +432,7 @@ public class AbsDownloader: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDeleg
         })
 
         let part = DownloadItemPart(downloadItemId: downloadItemId, filename: filename, destination: localUrl, itemTitle: "cover", serverPath: serverPath, audioTrack: nil, episode: nil, ebookFile: nil, size: coverLibraryFile?.metadata?.size ?? 0)
-        let task = session.downloadTask(with: part.downloadURL!)
+        let task = serverDownloadTask(url: part.downloadURL!)
 
         // Store the id on the task so the download item can be pulled from the database later
         task.taskDescription = part.id
@@ -436,6 +440,86 @@ public class AbsDownloader: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDeleg
         return DownloadItemPartTask(part: part, task: task, partId: part.id, filename: filename)
     }
     
+    private func serverDownloadTask(url: URL) -> URLSessionDownloadTask {
+        var request = URLRequest(url: url)
+        CustomHeaders.apply(to: &request)
+        return session.downloadTask(with: request)
+    }
+
+    // Background sessions follow redirects without a callback, so parts with custom headers
+    // are first probed in a foreground session
+    private func queueDownloadTasks(_ tasks: [DownloadItemPartTask], serverAddress: String?) {
+        var probed: [(partTask: DownloadItemPartTask, url: URL)] = []
+        for partTask in tasks {
+            guard let url = partTask.task.originalRequest?.url, !CustomHeaders.forUrl(url).isEmpty else {
+                enqueueDownloadTask(partTask)
+                continue
+            }
+            probed.append((partTask: partTask, url: url))
+        }
+        guard !probed.isEmpty else { return }
+
+        let delegate = RedirectProbeDelegate(serverAddress: serverAddress)
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 30
+        let probeSession = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        for item in probed {
+            var probeRequest = URLRequest(url: item.url)
+            probeRequest.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+            CustomHeaders.apply(to: &probeRequest)
+
+            let probeTask = probeSession.dataTask(with: probeRequest)
+            let partTask = item.partTask
+            delegate.register(probeTask) { [weak self] success in
+                if success {
+                    self?.enqueueDownloadTask(partTask)
+                } else {
+                    AbsLogger.error(message: "Download probe failed for \(partTask.filename)")
+                    self?.failDownloadTask(partTask.task)
+                }
+            }
+            probeTask.resume()
+        }
+        probeSession.finishTasksAndInvalidate()
+    }
+
+    private func enqueueDownloadTask(_ partTask: DownloadItemPartTask) {
+        downloadQueueLock.lock()
+        pendingDownloadTasks.append(partTask)
+        downloadQueueLock.unlock()
+
+        // Start downloading (up to maxConcurrentDownloads at a time)
+        startNextDownloadInQueue()
+    }
+
+    private func failDownloadTask(_ downloadTask: URLSessionDownloadTask) {
+        handleDownloadTaskUpdate(downloadTask: downloadTask) { _, downloadItemPart in
+            let realm = try Realm()
+            guard let liveDownloadItemPart = realm.object(ofType: DownloadItemPart.self, forPrimaryKey: downloadItemPart.id) else {
+                throw LibraryItemDownloadError.downloadItemPartNotFound
+            }
+            try realm.write {
+                liveDownloadItemPart.completed = true
+                liveDownloadItemPart.failed = true
+            }
+            throw LibraryItemDownloadError.failedDownload
+        }
+        // Never queued, cancel to release it from the session
+        downloadTask.cancel()
+    }
+
+    // With custom headers, the file must also come from the server
+    private func isAcceptedDownloadResponse(_ downloadTask: URLSessionDownloadTask, serverAddress: String?) -> Bool {
+        guard let response = downloadTask.response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
+            return false
+        }
+        guard let requestUrl = downloadTask.originalRequest?.url, !CustomHeaders.forUrl(requestUrl).isEmpty else {
+            return true
+        }
+        guard let finalUrl = response.url, let serverAddress = serverAddress else { return false }
+        return CustomHeaders.isUrl(finalUrl, onServer: serverAddress)
+    }
+
     private func urlForTrack(item: LibraryItem, track: AudioTrack) -> URL {
         // TODO: Future server release should include ino with AudioFile or FileMetadata
         let trackPath = track.metadata?.path ?? ""

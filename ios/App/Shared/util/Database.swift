@@ -35,6 +35,7 @@ class Database {
                     existing.userId = config.userId
                     existing.username = config.username
                     existing.token = config.token
+                    existing.customHeadersJson = config.customHeadersJson
                 }
             } catch {
                 AbsLogger.error("setServerConn", message: "failed to update server config")

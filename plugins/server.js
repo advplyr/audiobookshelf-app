@@ -1,5 +1,8 @@
 import { io } from 'socket.io-client'
 import EventEmitter from 'events'
+import { Capacitor } from '@capacitor/core'
+import NativePolling from '@/plugins/nativePolling'
+import { hasCustomHeaders } from '@/utils/customHeaders'
 
 class ServerSocket extends EventEmitter {
   constructor(store) {
@@ -24,7 +27,7 @@ class ServerSocket extends EventEmitter {
     else console.error('$off Socket not initialized')
   }
 
-  connect(serverAddress, token) {
+  connect(serverAddress, token, customHeaders = null) {
     this.serverAddress = serverAddress
 
     const serverUrl = new URL(serverAddress)
@@ -38,6 +41,13 @@ class ServerSocket extends EventEmitter {
       upgrade: false,
       path: `${serverPath}/socket.io`,
       reconnectionDelayMax: 15000
+    }
+
+    // Native WebSocket can't send custom headers, use long-polling
+    if (Capacitor.isNativePlatform() && hasCustomHeaders(customHeaders)) {
+      socketOptions.transports = [NativePolling]
+      socketOptions.upgrade = false
+      socketOptions.extraHeaders = customHeaders
     }
     this.socket = io(serverHost, socketOptions)
     this.setSocketListeners()

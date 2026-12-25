@@ -1,6 +1,7 @@
 package com.audiobookshelf.app.managers
 
 import com.audiobookshelf.app.plugins.AbsLogger
+import com.audiobookshelf.app.server.CustomHeadersInterceptor
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -198,6 +199,7 @@ class InternalDownloadManager(
                     .connectTimeout(30, TimeUnit.SECONDS)
                     .readTimeout(60, TimeUnit.SECONDS)
                     .writeTimeout(60, TimeUnit.SECONDS)
+                    .addNetworkInterceptor(CustomHeadersInterceptor())
                     .build()
   }
 }

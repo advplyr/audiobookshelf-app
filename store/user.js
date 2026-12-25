@@ -1,6 +1,7 @@
 import { Browser } from '@capacitor/browser'
 import { AbsLogger } from '@/plugins/capacitor'
-import { CapacitorHttp } from '@capacitor/core'
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { getMediaProxyPrefix, hasCustomHeaders, mergeHeaders, shouldDisableRedirects } from '@/utils/customHeaders'
 
 export const state = () => ({
   user: null,
@@ -30,6 +31,15 @@ export const getters = {
   },
   getServerAddress: (state) => {
     return state.serverConnectionConfig?.address || null
+  },
+  // For covers, images and ebooks: the WebView can't send custom headers
+  getServerMediaAddress: (state, getters) => {
+    const serverAddress = getters.getServerAddress
+    if (!serverAddress) return null
+    if (Capacitor.isNativePlatform() && hasCustomHeaders(state.serverConnectionConfig?.customHeaders)) {
+      return getMediaProxyPrefix()
+    }
+    return serverAddress
   },
   getServerConfigName: (state) => {
     return state.serverConnectionConfig?.name || null
@@ -178,10 +188,11 @@ export const actions = {
 
     const response = await CapacitorHttp.post({
       url: `${serverAddress}/auth/refresh`,
-      headers: {
+      headers: mergeHeaders(state.serverConnectionConfig?.customHeaders, {
         'Content-Type': 'application/json',
         'x-refresh-token': refreshToken
-      },
+      }),
+      disableRedirects: shouldDisableRedirects(state.serverConnectionConfig?.customHeaders),
       data: {}
     })
 

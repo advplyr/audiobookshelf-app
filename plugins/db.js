@@ -5,7 +5,7 @@ class DbService {
 
   getDeviceData() {
     return AbsDatabase.getDeviceData().then((data) => {
-      console.log('Loaded device data', JSON.stringify(data))
+      console.log('Loaded device data')
       return data
     })
   }
@@ -32,7 +32,7 @@ class DbService {
 
   setServerConnectionConfig(serverConnectionConfig) {
     return AbsDatabase.setCurrentServerConnectionConfig(serverConnectionConfig).then((data) => {
-      console.log('Set server connection config', JSON.stringify(data))
+      console.log('Set server connection config', data?.id)
       return data
     })
   }
