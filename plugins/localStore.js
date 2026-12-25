@@ -60,6 +60,42 @@ class LocalStorage {
     }
   }
 
+  async setLastTab(tab) {
+    try {
+      await Preferences.set({ key: 'lastTab', value: tab })
+    } catch (error) {
+      console.error('[LocalStorage] Failed to set last tab', error)
+    }
+  }
+
+  async setRememberLastTab(enabled) {
+    try {
+      await Preferences.set({ key: 'rememberLastTab', value: enabled ? '1' : '0' })
+    } catch (error) {
+      console.error('[LocalStorage] Failed to set rememberLastTab', error)
+    }
+  }
+
+  async getRememberLastTab() {
+    try {
+      const data = await Preferences.get({ key: 'rememberLastTab' }) || {}
+      return data.value === '1'
+    } catch (error) {
+      console.error('[LocalStorage] Failed to get rememberLastTab', error)
+      return false
+    }
+  }
+
+  async getLastTab() {
+    try {
+      const data = await Preferences.get({ key: 'lastTab' }) || {}
+      return data.value || null
+    } catch (error) {
+      console.error('[LocalStorage] Failed to get last tab', error)
+      return null
+    }
+  }
+
   async setBookshelfListView(useIt) {
     try {
       await Preferences.set({ key: 'bookshelfListView', value: useIt ? '1' : '0' })

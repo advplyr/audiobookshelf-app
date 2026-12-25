@@ -20,7 +20,16 @@ export default {
       loadedLibraryId: null
     }
   },
-  watch: {},
+  watch: {
+    currentLibraryId(newId) {
+      // Library loads async after app start — fetch once it becomes available
+      if (newId && newId !== this.loadedLibraryId) {
+        if (this.$store.getters['libraries/getCurrentLibraryMediaType'] === 'podcast') {
+          this.loadRecentEpisodes()
+        }
+      }
+    }
+  },
   computed: {
     currentLibraryId() {
       return this.$store.state.libraries.currentLibraryId
@@ -60,6 +69,7 @@ export default {
       this.$store.commit('globals/setShowPlaylistsAddCreateModal', true)
     },
     async loadRecentEpisodes(page = 0) {
+      if (!this.currentLibraryId) return
       this.loadedLibraryId = this.currentLibraryId
       this.processing = true
       const episodePayload = await this.$nativeHttp.get(`/api/libraries/${this.currentLibraryId}/recent-episodes?limit=50&page=${page}`).catch((error) => {
