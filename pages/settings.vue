@@ -48,6 +48,13 @@
         <ui-text-input :value="jumpForwardOption" readonly append-icon="expand_more" style="width: 145px; max-width: 145px" />
       </div>
     </div>
+    <div v-if="!isiOS" class="py-3 flex items-center">
+      <p class="pr-4 w-36">{{ $strings.LabelSecondaryJumpTime }}</p>
+      <div @click.stop="showJumpSecondaryOptions">
+        <ui-text-input :value="jumpSecondaryOption" readonly append-icon="expand_more" style="width: 145px; max-width: 145px" />
+      </div>
+      <span class="material-symbols text-xl ml-2" @click.stop="showInfo('jumpSecondaryTime')">info</span>
+    </div>
     <div class="flex items-center py-3">
       <div class="w-10 flex justify-center" @click="toggleDisableAutoRewind">
         <ui-toggle-switch v-model="settings.disableAutoRewind" @input="saveSettings" />
@@ -205,6 +212,7 @@ export default {
         allowSeekingOnMediaControls: false,
         jumpForwardTime: 10,
         jumpBackwardsTime: 10,
+        jumpSecondaryTime: 0,
         enableMp3IndexSeeking: false,
         disableShakeToResetSleepTimer: false,
         shakeSensitivity: 'MEDIUM',
@@ -228,6 +236,10 @@ export default {
       theme: 'dark',
       lockCurrentOrientation: false,
       settingInfo: {
+        jumpSecondaryTime: {
+          name: this.$strings.LabelSecondaryJumpTime,
+          message: this.$strings.LabelSecondaryJumpTimeHelp
+        },
         disableShakeToResetSleepTimer: {
           name: this.$strings.LabelDisableShakeToReset,
           message: this.$strings.LabelDisableShakeToResetHelp
@@ -360,6 +372,9 @@ export default {
     jumpBackwardsSecondsOptions() {
       return this.$store.state.globals.jumpBackwardsSecondsOptions || []
     },
+    jumpSecondarySecondsOptions() {
+      return this.$store.state.globals.jumpSecondarySecondsOptions || []
+    },
     languageOptionItems() {
       return this.$languageCodeOptions || []
     },
@@ -368,6 +383,9 @@ export default {
     },
     jumpBackwardsOption() {
       return this.getJumpLabel(this.settings.jumpBackwardsTime)
+    },
+    jumpSecondaryOption() {
+      return this.getJumpSecondaryLabel(this.settings.jumpSecondaryTime)
     },
     themeOptionItems() {
       return [
@@ -438,11 +456,17 @@ export default {
           text: this.getJumpLabel(value),
           value: value
         }))
+      else if (this.moreMenuSetting === 'jumpSecondary')
+        return this.jumpSecondarySecondsOptions.map((value) => ({
+          text: this.getJumpSecondaryLabel(value),
+          value: value
+        }))
       return []
     },
     moreMenuSelected() {
       if (this.moreMenuSetting === 'jumpForward') return this.settings.jumpForwardTime
       if (this.moreMenuSetting === 'jumpBackwards') return this.settings.jumpBackwardsTime
+      if (this.moreMenuSetting === 'jumpSecondary') return this.settings.jumpSecondaryTime
       if (this.moreMenuSetting === 'language') return this.settings.languageCode
       if (this.moreMenuSetting === 'theme') return this.theme
       if (this.moreMenuSetting === 'downloadUsingCellular') return this.settings.downloadUsingCellular
@@ -492,6 +516,14 @@ export default {
       this.moreMenuSetting = 'jumpBackwards'
       this.showMoreMenuDialog = true
     },
+    showJumpSecondaryOptions() {
+      this.moreMenuSetting = 'jumpSecondary'
+      this.showMoreMenuDialog = true
+    },
+    getJumpSecondaryLabel(seconds) {
+      if (!seconds) return this.$strings.LabelOff
+      return this.getJumpLabel(seconds)
+    },
     showDownloadUsingCellularOptions() {
       this.moreMenuSetting = 'downloadUsingCellular'
       this.showMoreMenuDialog = true
@@ -532,6 +564,9 @@ export default {
         this.saveSettings()
       } else if (this.moreMenuSetting === 'jumpBackwards') {
         this.settings.jumpBackwardsTime = action
+        this.saveSettings()
+      } else if (this.moreMenuSetting === 'jumpSecondary') {
+        this.settings.jumpSecondaryTime = action
         this.saveSettings()
       }
     },
@@ -645,6 +680,7 @@ export default {
       this.settings.allowSeekingOnMediaControls = !!deviceSettings.allowSeekingOnMediaControls
       this.settings.jumpForwardTime = deviceSettings.jumpForwardTime || 10
       this.settings.jumpBackwardsTime = deviceSettings.jumpBackwardsTime || 10
+      this.settings.jumpSecondaryTime = deviceSettings.jumpSecondaryTime || 0
       this.settings.enableMp3IndexSeeking = !!deviceSettings.enableMp3IndexSeeking
 
       this.settings.lockOrientation = deviceSettings.lockOrientation || 'NONE'
