@@ -300,6 +300,9 @@ class AbsAudioPlayer : Plugin() {
       val ret = JSObject()
       ret.put("value", currentTime)
       ret.put("bufferedTime", bufferedTime)
+      playerNotificationService.getStreamingCacheStatus()?.let {
+        ret.put("cacheStatus", JSObject(jacksonMapper.writeValueAsString(it)))
+      }
       call.resolve(ret)
     }
   }
