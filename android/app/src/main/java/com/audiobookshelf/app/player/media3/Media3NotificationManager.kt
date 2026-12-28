@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import androidx.annotation.OptIn
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -32,7 +31,6 @@ class Media3NotificationManager(
 
   private lateinit var playbackSpeedButtonProvider: Media3PlaybackSpeedButtonProvider
   private var playbackSpeedCommandButton: CommandButton? = null
-  private var lastMediaButtonPreferences: List<CommandButton>? = null
 
   private var includeTrackNavigationButtons = false
 
@@ -71,8 +69,7 @@ class Media3NotificationManager(
   }
 
   fun configureCommandButtons() {
-    playbackSpeedButtonProvider =
-      Media3PlaybackSpeedButtonProvider(cyclePlaybackSpeedCommand, PlaybackConstants.DISPLAY_SPEED)
+    playbackSpeedButtonProvider = Media3PlaybackSpeedButtonProvider(cyclePlaybackSpeedCommand)
     val currentSpeed = currentPlaybackSpeedProvider()
     playbackSpeedButtonProvider.alignTo(currentSpeed)
     playbackSpeedCommandButton = playbackSpeedButtonProvider.createButton(currentSpeed)
@@ -105,17 +102,20 @@ class Media3NotificationManager(
     buttons.add(fwd)
 
     if (includeTrackNavigationButtons) {
+      // Their default slots are taken by the jump buttons, so Media3 would drop them.
       val previous =
         CommandButton.Builder(CommandButton.ICON_PREVIOUS)
           .setDisplayName("Previous")
           .setSessionCommand(PlaybackConstants.sessionCommand(PlaybackConstants.Commands.SEEK_TO_PREVIOUS_TRACK))
           .setCustomIconResId(R.drawable.skip_previous_24)
+          .setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW)
           .build()
       val next =
         CommandButton.Builder(CommandButton.ICON_NEXT)
           .setDisplayName("Next")
           .setSessionCommand(PlaybackConstants.sessionCommand(PlaybackConstants.Commands.SEEK_TO_NEXT_TRACK))
           .setCustomIconResId(R.drawable.skip_next_24)
+          .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
           .build()
       buttons.add(previous)
       buttons.add(next)
@@ -146,32 +146,12 @@ class Media3NotificationManager(
   }
 
   fun refreshMediaButtonPreferences(mediaSession: MediaSession?) {
+    val session = mediaSession ?: return
     runCatching {
-      val built = buildServiceMediaButtons()
-      val merged = mergeWithLastPreferences(built)
-      val prefs = ImmutableList.copyOf(merged)
-      mediaSession?.setMediaButtonPreferences(prefs)
-      lastMediaButtonPreferences = prefs
+      val prefs = ImmutableList.copyOf(buildServiceMediaButtons())
+      if (session.mediaButtonPreferences != prefs) session.setMediaButtonPreferences(prefs)
     }.onFailure { t ->
       debugLog(TAG) { "Failed to refresh media button preferences: ${t.message}" }
     }
-  }
-
-  private fun mergeWithLastPreferences(built: List<CommandButton>): List<CommandButton> {
-    val existing = lastMediaButtonPreferences ?: emptyList()
-    val keys = built.mapNotNull { CustomMediaNotificationProvider.keyOf(it) }.toMutableSet()
-    val merged = mutableListOf<CommandButton>()
-    merged.addAll(built)
-    existing.forEach { btn ->
-      val isNavButton =
-        btn.playerCommand == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ||
-          btn.playerCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
-      if (!includeTrackNavigationButtons && isNavButton) return@forEach
-      val k = CustomMediaNotificationProvider.keyOf(btn)
-      if (k == null || !keys.contains(k)) {
-        merged.add(btn)
-      }
-    }
-    return merged
   }
 }

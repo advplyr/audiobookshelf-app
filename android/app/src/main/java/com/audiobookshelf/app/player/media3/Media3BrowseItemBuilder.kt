@@ -24,21 +24,20 @@ import com.audiobookshelf.app.data.Library
 import com.audiobookshelf.app.data.LibraryAuthorItem
 import com.audiobookshelf.app.data.LibraryCollection
 import com.audiobookshelf.app.data.LibraryItem
-import com.audiobookshelf.app.data.LibrarySeriesItem
 import com.audiobookshelf.app.data.LocalLibraryItem
 import com.audiobookshelf.app.data.Podcast
 import com.audiobookshelf.app.device.DeviceManager
 import com.audiobookshelf.app.media.MediaManager
 import com.audiobookshelf.app.media.getUriToAbsIconDrawable
 import com.audiobookshelf.app.player.ANDROID_AUTO_PKG_NAME
+import com.audiobookshelf.app.player.ANDROID_AUTO_SIMULATOR_PKG_NAME
+import com.audiobookshelf.app.player.ANDROID_AUTOMOTIVE_PKG_NAME
 import com.google.common.collect.ImmutableList
 import java.io.ByteArrayOutputStream
 import java.io.File
 
 private const val TAG = "M3BrowseItemBuilder"
 private const val FILE_PROVIDER_AUTHORITY = "${BuildConfig.APPLICATION_ID}.fileprovider"
-private const val URI_GRANT_FLAGS =
-  Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
 
 @UnstableApi
 class Media3BrowseItemBuilder(
@@ -46,13 +45,6 @@ class Media3BrowseItemBuilder(
   private val mediaManager: MediaManager,
   private val browseDataLoader: Media3BrowseDataLoader
 ) {
-
-  companion object {
-    const val DOWNLOADS_ID = Media3BrowseTree.DOWNLOADS_ID
-    const val CONTINUE_LISTENING_ID = Media3BrowseTree.CONTINUE_LISTENING_ID
-    const val LIBRARIES_ROOT = Media3BrowseTree.LIBRARIES_ROOT
-    const val RECENTLY_ROOT = Media3BrowseTree.RECENTLY_ROOT
-  }
 
   private val deviceSettings
     get() = DeviceManager.deviceData.deviceSettings ?: DeviceSettings.default()
@@ -65,7 +57,7 @@ class Media3BrowseItemBuilder(
       mediaId.contains("__AUTHOR__") ||
       mediaId.contains("__SERIES__") ||
       mediaId.contains("__COLLECTION__") ||
-      mediaId.contains(CONTINUE_LISTENING_ID)
+      mediaId.contains(Media3BrowseTree.CONTINUE_LISTENING_ID)
 
     if (isGrid) {
       extras.putInt(
@@ -136,13 +128,13 @@ class Media3BrowseItemBuilder(
 
   fun getRootChildren(): List<MediaItem> = buildList {
     if (mediaManager.isAutoDataLoaded) {
-      add(createBrowsableCategory(CONTINUE_LISTENING_ID, "Continue Listening", "music"))
+      add(createBrowsableCategory(Media3BrowseTree.CONTINUE_LISTENING_ID, "Continue Listening", "music"))
       if (mediaManager.serverLibraries.isNotEmpty()) {
-        add(createBrowsableCategory(RECENTLY_ROOT, "Recent", "clock"))
-        add(createBrowsableCategory(LIBRARIES_ROOT, "Libraries", "library-folder"))
+        add(createBrowsableCategory(Media3BrowseTree.RECENTLY_ROOT, "Recent", "clock"))
+        add(createBrowsableCategory(Media3BrowseTree.LIBRARIES_ROOT, "Libraries", "library-folder"))
       }
     }
-    add(createBrowsableCategory(DOWNLOADS_ID, "Downloads", "downloads"))
+    add(createBrowsableCategory(Media3BrowseTree.DOWNLOADS_ID, "Downloads", "downloads"))
   }
 
   fun buildDownloadsItems(): List<MediaItem> {
@@ -279,8 +271,14 @@ class Media3BrowseItemBuilder(
       }
       "SERIES" -> {
         val seriesId = mediaIdParts.getOrNull(4) ?: return emptyList()
-        browseDataLoader.loadLibrarySeriesItemsWithAudio(libraryId, seriesId)
-          .map { book -> libraryItemToMediaItem(book, parentId) }
+        val books = browseDataLoader.loadLibrarySeriesItemsWithAudio(libraryId, seriesId)
+        val orderedBooks =
+          if (deviceSettings.androidAutoBrowseSeriesSequenceOrder == AndroidAutoBrowseSeriesSequenceOrderSetting.DESC) {
+            books.reversed()
+          } else {
+            books
+          }
+        orderedBooks.map { book -> libraryItemToMediaItem(book, parentId) }
       }
       "COLLECTION" -> {
         val collectionId = mediaIdParts.getOrNull(4) ?: return emptyList()
@@ -320,7 +318,7 @@ class Media3BrowseItemBuilder(
     libraryId: String,
     mediaIdParts: List<String>
   ): List<MediaItem> {
-    val librarySeriesItems = orderSeries(browseDataLoader.loadLibrarySeriesWithAudio(libraryId))
+    val librarySeriesItems = browseDataLoader.loadLibrarySeriesWithAudio(libraryId)
     val prefix = mediaIdParts.getOrNull(4) ?: ""
 
     return recursiveAlphabeticalGroup(
@@ -407,7 +405,7 @@ class Media3BrowseItemBuilder(
       || parentId.contains("__COLLECTION__")
       || parentId.contains("__DISCOVERY__")
 
-    if (libraryItem.mediaType == "podcast" && parentId.startsWith(RECENTLY_ROOT)) {
+    if (libraryItem.mediaType == "podcast" && parentId.startsWith(Media3BrowseTree.RECENTLY_ROOT)) {
       val mediaMetadata = MediaMetadata.Builder()
         .setTitle(libraryItem.media.metadata.title)
         .setArtist(libraryItem.media.metadata.getAuthorDisplayName())
@@ -480,7 +478,7 @@ class Media3BrowseItemBuilder(
       val coverFile = File(coverPath)
       if (coverFile.exists()) {
         val uri = fileProviderUri(coverFile)
-        grantReadPermission(uri)
+        grantReadPermission(context, uri)
         return uri
       }
     }
@@ -488,7 +486,7 @@ class Media3BrowseItemBuilder(
     localLibraryItem.coverContentUrl?.let { coverUrl ->
       val uri = if (coverUrl.startsWith("file:")) {
         val fileUri = fileProviderUri(coverUrl.toUri().toFile())
-        grantReadPermission(fileUri)
+        grantReadPermission(context, fileUri)
         fileUri
       } else {
         coverUrl.toUri()
@@ -502,19 +500,11 @@ class Media3BrowseItemBuilder(
   private fun fileProviderUri(file: File): Uri =
     FileProvider.getUriForFile(context, FILE_PROVIDER_AUTHORITY, file)
 
-  private fun grantReadPermission(uri: Uri) {
-    try {
-      context.grantUriPermission(null, uri, URI_GRANT_FLAGS)
-    } catch (e: Exception) {
-      Log.w(TAG, "Failed to grant URI permission for cover: ${e.message}")
-    }
-  }
-
   suspend fun buildPodcastEpisodes(podcastId: String): List<MediaItem> =
     browseDataLoader.loadPodcastEpisodes(podcastId, context)
 
   suspend fun handleRecentChildren(parentId: String): ImmutableList<MediaItem> {
-    val trimmed = parentId.removePrefix(RECENTLY_ROOT).trimStart('_')
+    val trimmed = parentId.removePrefix(Media3BrowseTree.RECENTLY_ROOT).trimStart('_')
     val tokens = trimmed.split("__").filter { it.isNotEmpty() }
     if (tokens.isEmpty()) return ImmutableList.of()
 
@@ -526,22 +516,22 @@ class Media3BrowseItemBuilder(
       null -> {
         if (library?.mediaType == "podcast") {
           listOf(
-            createBrowsableCategory("${RECENTLY_ROOT}${libraryId}__EPISODES", "Episodes", "microphone_2"),
-            createBrowsableCategory("${RECENTLY_ROOT}${libraryId}__PODCASTS", "Podcasts", "podcast")
+            createBrowsableCategory("${Media3BrowseTree.RECENTLY_ROOT}${libraryId}__EPISODES", "Episodes", "microphone_2"),
+            createBrowsableCategory("${Media3BrowseTree.RECENTLY_ROOT}${libraryId}__PODCASTS", "Podcasts", "podcast")
           )
         } else {
           listOf(
-            createBrowsableCategory("${RECENTLY_ROOT}${libraryId}__BOOKS", "Books", "books-1"),
-            createBrowsableCategory("${RECENTLY_ROOT}${libraryId}__AUTHORS", "Authors", "authors")
+            createBrowsableCategory("${Media3BrowseTree.RECENTLY_ROOT}${libraryId}__BOOKS", "Books", "books-1"),
+            createBrowsableCategory("${Media3BrowseTree.RECENTLY_ROOT}${libraryId}__AUTHORS", "Authors", "authors")
           )
         }
       }
       "BOOKS" -> browseDataLoader.loadRecentShelfBooks(libraryId)
-        .map { item -> libraryItemToMediaItem(item, "${RECENTLY_ROOT}${libraryId}") }
+        .map { item -> libraryItemToMediaItem(item, "${Media3BrowseTree.RECENTLY_ROOT}${libraryId}") }
       "AUTHORS" -> browseDataLoader.loadRecentShelfAuthors(libraryId)
         .map { author -> author.getMediaItem(null, context) }
       "PODCASTS" -> browseDataLoader.loadRecentShelfPodcasts(libraryId)
-        .map { item -> libraryItemToMediaItem(item, "${RECENTLY_ROOT}${libraryId}") }
+        .map { item -> libraryItemToMediaItem(item, "${Media3BrowseTree.RECENTLY_ROOT}${libraryId}") }
       "EPISODES" -> browseDataLoader.loadRecentShelfEpisodes(libraryId)
         .mapNotNull { podcastItem ->
           val recentEpisode = podcastItem.recentEpisode ?: return@mapNotNull null
@@ -563,13 +553,6 @@ class Media3BrowseItemBuilder(
     }
 
     return ImmutableList.copyOf(items)
-  }
-
-  private fun orderSeries(librarySeries: List<LibrarySeriesItem>): List<LibrarySeriesItem> {
-    return when (deviceSettings.androidAutoBrowseSeriesSequenceOrder) {
-      AndroidAutoBrowseSeriesSequenceOrderSetting.ASC -> librarySeries
-      AndroidAutoBrowseSeriesSequenceOrderSetting.DESC -> librarySeries.reversed()
-    }
   }
 }
 
@@ -602,13 +585,7 @@ internal fun coverUriToArtworkData(
   quality: Int
 ): ByteArray? {
   return try {
-    runCatching {
-      context.grantUriPermission(
-        ANDROID_AUTO_PKG_NAME,
-        coverUri,
-        Intent.FLAG_GRANT_READ_URI_PERMISSION
-      )
-    }
+    grantReadPermission(context, coverUri)
     val bitmap = if (Build.VERSION.SDK_INT < 28) {
       @Suppress("DEPRECATION")
       MediaStore.Images.Media.getBitmap(context.contentResolver, coverUri)
@@ -635,6 +612,20 @@ internal fun coverUriToArtworkData(
   }
 }
 
+private fun grantReadPermission(context: Context, uri: Uri) {
+  for (pkg in listOf(
+    ANDROID_AUTO_PKG_NAME,
+    ANDROID_AUTO_SIMULATOR_PKG_NAME,
+    ANDROID_AUTOMOTIVE_PKG_NAME
+  )) {
+    try {
+      context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } catch (e: Exception) {
+      Log.w(TAG, "Failed to grant URI permission to $pkg for cover: ${e.message}")
+    }
+  }
+}
+
 private fun resolveLocalDownloadCover(item: LocalLibraryItem, context: Context): Uri? {
   val path = item.coverAbsolutePath ?: return null
   val file = File(path)
@@ -643,10 +634,6 @@ private fun resolveLocalDownloadCover(item: LocalLibraryItem, context: Context):
     return null
   }
   val uri = FileProvider.getUriForFile(context, FILE_PROVIDER_AUTHORITY, file)
-  try {
-    context.grantUriPermission(ANDROID_AUTO_PKG_NAME, uri, URI_GRANT_FLAGS)
-  } catch (e: Exception) {
-    Log.w(TAG, "Failed to grant URI permission for download cover: ${e.message}")
-  }
+  grantReadPermission(context, uri)
   return uri
 }

@@ -87,27 +87,17 @@ class CustomMediaNotificationProvider(
     compactViewActionIndices[2] = actionIndex
     actionIndex += 1
 
-    val handledPlayerCommands = setOf(
-      Player.COMMAND_SEEK_BACK,
-      Player.COMMAND_SEEK_FORWARD,
-      Player.COMMAND_PLAY_PAUSE
+    val jumpActions = setOf(
+      PlaybackConstants.Commands.SEEK_BACK_INCREMENT,
+      PlaybackConstants.Commands.SEEK_FORWARD_INCREMENT
     )
-    mediaButtons.forEach { button ->
-      if (button.playerCommand !in handledPlayerCommands) {
-        val action = if (button.sessionCommand != null) {
+    mediaButtons
+      .filter { button -> button.sessionCommand?.let { it.customAction !in jumpActions } == true }
+      .forEach { button ->
+        builder.addAction(
           actionFactory.createCustomActionFromCustomCommandButton(mediaSession, button)
-        } else {
-          val iconRes = if (button.iconResId != 0) button.iconResId else defaultIcon
-          actionFactory.createMediaAction(
-            mediaSession,
-            IconCompat.createWithResource(appContext, iconRes),
-            button.displayName,
-            button.playerCommand
-          )
-        }
-        builder.addAction(action)
+        )
       }
-    }
 
     for (i in compactViewActionIndices.indices) {
       if (compactViewActionIndices[i] == -1 && actionIndex > 0) {
@@ -118,68 +108,20 @@ class CustomMediaNotificationProvider(
     return compactViewActionIndices
   }
 
-  private fun buildSeekButton(
-    icon: Int,
-    label: String,
-    playerCommand: Int,
-    sessionCommandId: String,
-    iconResId: Int,
-    hasPlayerCommand: Boolean
-  ): CommandButton {
-    val builder = CommandButton.Builder(icon)
-      .setDisplayName(label)
-      .setCustomIconResId(iconResId)
-    if (hasPlayerCommand) {
-      builder.setPlayerCommand(playerCommand)
-    } else {
-      builder.setSessionCommand(PlaybackConstants.sessionCommand(sessionCommandId))
-    }
-    return builder.build()
-  }
-
   override fun getMediaButtons(
     mediaSession: MediaSession,
     playerCommands: Player.Commands,
     mediaButtonPreferences: ImmutableList<CommandButton>,
     showPauseButton: Boolean
   ): ImmutableList<CommandButton> {
-    val seekBackCmd = buildSeekButton(
-      icon = CommandButton.ICON_SKIP_BACK_10,
-      label = "Back ${deviceSettings.jumpBackwardsTimeMs / 1000}s",
-      playerCommand = Player.COMMAND_SEEK_BACK,
-      sessionCommandId = PlaybackConstants.Commands.SEEK_BACK_INCREMENT,
-      iconResId = R.drawable.exo_icon_rewind,
-      hasPlayerCommand = playerCommands.contains(Player.COMMAND_SEEK_BACK)
-    )
+    val playPauseButton = super.getMediaButtons(
+      mediaSession,
+      playerCommands,
+      mediaButtonPreferences,
+      showPauseButton
+    ).firstOrNull { it.playerCommand == Player.COMMAND_PLAY_PAUSE }
 
-    val seekFwdCmd = buildSeekButton(
-      icon = CommandButton.ICON_SKIP_FORWARD_10,
-      label = "Forward ${deviceSettings.jumpForwardTimeMs / 1000}s",
-      playerCommand = Player.COMMAND_SEEK_FORWARD,
-      sessionCommandId = PlaybackConstants.Commands.SEEK_FORWARD_INCREMENT,
-      iconResId = R.drawable.exo_icon_fastforward,
-      hasPlayerCommand = playerCommands.contains(Player.COMMAND_SEEK_FORWARD)
-    )
-
-    val speedCmd = CommandButton.Builder(CommandButton.ICON_PLAYBACK_SPEED)
-      .setSessionCommand(PlaybackConstants.sessionCommand(PlaybackConstants.Commands.CYCLE_PLAYBACK_SPEED))
-      .setDisplayName("Speed")
-      .build()
-
-    val builtButtons = mutableListOf(seekBackCmd, seekFwdCmd, speedCmd)
-
-    if (mediaButtonPreferences.isEmpty()) {
-      return ImmutableList.copyOf(builtButtons)
-    }
-
-    val map = linkedMapOf<String, CommandButton>()
-    builtButtons.forEach { btn -> keyOf(btn)?.let { map[it] = btn } }
-    mediaButtonPreferences.forEach { btn ->
-      val k = keyOf(btn)
-      if (k != null) map[k] = btn else map[btn.displayName as String] = btn
-    }
-
-    return ImmutableList.copyOf(map.values)
+    return ImmutableList.copyOf(listOfNotNull(playPauseButton) + mediaButtonPreferences)
   }
 
   companion object {
@@ -187,11 +129,5 @@ class CustomMediaNotificationProvider(
     private val speedFormat by lazy { DecimalFormat("0.##", DecimalFormatSymbols(Locale.US)) }
 
     fun formatSpeedLabel(speed: Float): String = "${speedFormat.format(speed.toDouble())}x"
-
-    fun keyOf(btn: CommandButton): String? {
-      btn.sessionCommand?.let { return it.customAction }
-      if (btn.playerCommand != 0) return btn.playerCommand.toString()
-      return null
-    }
   }
 }

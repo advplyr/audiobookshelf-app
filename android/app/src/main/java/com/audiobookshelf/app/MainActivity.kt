@@ -118,15 +118,6 @@ class MainActivity : BridgeActivity() {
     super.onPostCreate(savedInstanceState)
     Log.d(tag, "onPostCreate MainActivity")
 
-    // Request POST_NOTIFICATIONS permission on Android 13+
-    if (Build.VERSION.SDK_INT >= 33) {
-      val notifGranted = ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-      if (!notifGranted) {
-        Log.d(tag, "Requesting POST_NOTIFICATIONS runtime permission")
-        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
-      }
-    }
-
     if (!BuildConfig.USE_MEDIA3) {
       mConnection = object : ServiceConnection {
         override fun onServiceDisconnected(name: ComponentName) {

@@ -67,7 +67,9 @@ class Media3ProgressSyncCoordinator(
 
   suspend fun awaitFinalSync(timeoutMs: Long) = finalSyncBarrier.await(timeoutMs)
 
-  fun closeSessionOnServer(sessionId: String) {
+  fun closeSessionOnServer(session: PlaybackSession) {
+    val sessionId = session.id
+    if (session.isLocal || sessionId.isEmpty()) return
     apiHandler.closePlaybackSession(sessionId, DeviceManager.serverConnectionConfig) { success ->
       debugLog(TAG) { "Closed playback session $sessionId on server: $success" }
     }
@@ -88,9 +90,7 @@ class Media3ProgressSyncCoordinator(
       callbackOnMainThread = false
     ) {}
 
-    if (!session.isLocal && session.id.isNotEmpty()) {
-      closeSessionOnServer(session.id)
-    }
+    closeSessionOnServer(session)
   }
 
   fun cleanup() {

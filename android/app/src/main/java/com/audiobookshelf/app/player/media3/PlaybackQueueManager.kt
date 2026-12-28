@@ -33,14 +33,12 @@ class PlaybackQueueManager(private val context: Context) {
   fun reloadForCast(
     player: Player,
     session: PlaybackSession,
-    bookAbsolutePositionMs: Long,
     wasPlaying: Boolean
   ) {
     val mediaItems = session.toMedia3MediaItems(context, preferServerUrisForCast = true)
     if (mediaItems.isEmpty()) return
 
-    // Derive the track from the recovered position: the player's own index has been reset too.
-    session.currentTime = bookAbsolutePositionMs / 1000.0
+    // The player already reports the receiver's position here, possibly from an earlier cast.
     val target = PlaybackPositionModel(session, player)
       .seekTargetForSessionTime(mediaItems.lastIndex)
 

@@ -60,7 +60,6 @@ class Media3ProgressSyncer(
   private var serverSessionClosed: Boolean = false
   private var lifecycleGeneration: Long = 0
 
-  // Lifecycle
   fun start(playbackSession: PlaybackSession) {
     if (isSyncTimerRunning) {
       if (playbackSession.id != currentSessionId) {
@@ -112,9 +111,7 @@ class Media3ProgressSyncer(
 
   fun pause(onComplete: () -> Unit) {
     if (isSyncTimerRunning) {
-      syncJob?.cancel()
-      syncJob = null
-      isSyncTimerRunning = false
+      stopSyncTimer()
       Log.v(TAG, "pause: Stopping sync loop for $currentDisplayTitle")
     }
 
@@ -136,12 +133,15 @@ class Media3ProgressSyncer(
     failedSyncs = 0
   }
 
-  // State reset and cleanup
-  fun reset() {
-    lifecycleGeneration++
+  private fun stopSyncTimer() {
     syncJob?.cancel()
     syncJob = null
     isSyncTimerRunning = false
+  }
+
+  fun reset() {
+    lifecycleGeneration++
+    stopSyncTimer()
     currentPlaybackSession = null
     localMediaProgress = null
     lastSyncTime = 0L
@@ -151,13 +151,10 @@ class Media3ProgressSyncer(
 
   fun cleanup() {
     lifecycleGeneration++
-    syncJob?.cancel()
-    syncJob = null
+    stopSyncTimer()
     syncScope.cancel()
-    isSyncTimerRunning = false
   }
 
-  // Progress sync
   private fun sync(
     shouldSyncServer: Boolean,
     currentTime: Double,
@@ -312,7 +309,6 @@ class Media3ProgressSyncer(
             stateHost.alertSyncSuccess()
             lastSyncTime = System.currentTimeMillis()
           }
-          // Switch and destroy can make state stale before this callback; the row still needs cleanup.
           DeviceManager.dbManager.removePlaybackSession(sessionIdForSync)
           AbsLogger.info(
             PERSISTENT_LOG_TAG,
@@ -424,14 +420,16 @@ class Media3ProgressSyncer(
     callbackOnMainThread: Boolean = true,
     onComplete: (SyncResult?) -> Unit = {}
   ) {
+    if (event in SyncReason.CRITICAL) {
+      stopSyncTimer()
+    }
     val requestSession = session.clone()
     currentPlaybackSession = requestSession
     localMediaProgress = null
     if (lastSyncTime == 0L) {
       lastSyncTime = System.currentTimeMillis() - 2000L
     }
-    val currentTime =
-      stateHost.getCurrentTimeSeconds().takeIf { it > 0 } ?: session.currentTime
+    val currentTime = session.currentTime
     sync(shouldSyncServer, currentTime, force = true) { result ->
       val deliverCompletion = {
         if (result != null) {

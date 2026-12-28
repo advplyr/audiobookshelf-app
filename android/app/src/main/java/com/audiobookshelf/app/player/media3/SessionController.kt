@@ -8,13 +8,10 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
-import com.audiobookshelf.app.data.BookChapter
-import com.audiobookshelf.app.data.PlaybackSession
 import com.audiobookshelf.app.player.PlaybackConstants
 
 @UnstableApi
 class SessionController(
-  val availableSessionCommands: SessionCommands,
   private val host: PlaybackCommandTarget
 ) {
   fun onCustomCommand(command: SessionCommand, commandData: Bundle?): SessionResult {
@@ -47,45 +44,6 @@ class SessionController(
         success
       }
 
-      PlaybackConstants.Commands.SEEK_TO_PREVIOUS_CHAPTER -> {
-        val session = host.currentSession()
-        val absolutePositionMs = host.currentAbsolutePositionMs()
-        if (session != null && absolutePositionMs != null) {
-          val targetChapter = resolvePreviousChapter(session, absolutePositionMs)
-          if (targetChapter != null) {
-            host.playerOrNull()?.seekTo(targetChapter.startMs)
-            return success
-          }
-        }
-        host.playerOrNull()?.seekBack()
-        success
-      }
-
-      PlaybackConstants.Commands.SEEK_TO_NEXT_CHAPTER -> {
-        val session = host.currentSession()
-        val absolutePositionMs = host.currentAbsolutePositionMs()
-        if (session != null && absolutePositionMs != null) {
-          val targetChapter = session.getNextChapterForTime(absolutePositionMs)
-          if (targetChapter != null) {
-            host.playerOrNull()?.seekTo(targetChapter.startMs)
-            return success
-          }
-        }
-        host.playerOrNull()?.seekForward()
-        success
-      }
-
-      PlaybackConstants.Commands.SEEK_TO_CHAPTER -> {
-        val chapterStartMs =
-          commandData?.getLong(KEY_CHAPTER_START_MS, Long.MIN_VALUE) ?: Long.MIN_VALUE
-        if (chapterStartMs >= 0L) {
-          host.playerOrNull()?.seekTo(chapterStartMs)
-          success
-        } else {
-          SessionResult(SessionError.ERROR_BAD_VALUE)
-        }
-      }
-
       PlaybackConstants.SleepTimer.ACTION_SET -> {
         val timeMs = commandData?.getLong(PlaybackConstants.SleepTimer.EXTRA_TIME_MS, 0L)
           ?: 0L
@@ -93,8 +51,8 @@ class SessionController(
           ?: false
         val sessionId = commandData?.getString(PlaybackConstants.SleepTimer.EXTRA_SESSION_ID)
           ?: ""
-        host.setSleepTimer(sessionId, timeMs, isChapter)
-        success
+        val set = host.setSleepTimer(sessionId, timeMs, isChapter)
+        if (set) success else SessionResult(SessionError.ERROR_BAD_VALUE)
       }
 
       PlaybackConstants.SleepTimer.ACTION_CANCEL -> {
@@ -134,20 +92,6 @@ class SessionController(
     }
   }
 
-  private fun resolvePreviousChapter(
-    session: PlaybackSession,
-    currentPositionMs: Long
-  ): BookChapter? {
-    val chapters = session.chapters
-    if (chapters.isEmpty()) return null
-    val currentChapter =
-      session.getChapterForTime(currentPositionMs) ?: return chapters.firstOrNull()
-    val currentIndex = chapters.indexOf(currentChapter).coerceAtLeast(0)
-    val isNearChapterStart =
-      currentPositionMs - currentChapter.startMs <= CHAPTER_START_THRESHOLD_MS
-    return if (isNearChapterStart && currentIndex > 0) chapters[currentIndex - 1] else currentChapter
-  }
-
   fun closePlayback(afterStop: (() -> Unit)?): Unit = host.closePlayback(onPlaybackStopped = afterStop)
 
   /**
@@ -159,53 +103,15 @@ class SessionController(
     host.maybeSyncProgress(SyncReason.SWITCH, true) { onComplete() }
   }
 
-  fun buildPlayerCommands(
-    controllerInfo: MediaSession.ControllerInfo,
-    allowSeekingOnMediaControls: Boolean
-  ): Player.Commands {
-
-    val player = host.playerOrNull()
-    if (player == null) {
-      val fallbackCommands = Player.Commands.Builder()
-        .add(Player.COMMAND_PLAY_PAUSE)
-        .add(Player.COMMAND_SEEK_BACK)
-        .add(Player.COMMAND_SEEK_FORWARD)
-        .add(Player.COMMAND_GET_DEVICE_VOLUME)
-        .add(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS)
-        .add(Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS)
-
-      return fallbackCommands.build()
-    }
-
-    val isAppUiController =
-      controllerInfo.connectionHints.getBoolean(PlaybackConstants.KEY_IS_APP_UI_CONTROLLER, false)
-    val effectiveAllowSeeking = isAppUiController || allowSeekingOnMediaControls
-
-    val baseCommands = buildBasePlayerCommands(player, effectiveAllowSeeking)
-    val isWearController = PlaybackConstants.isWearController(controllerInfo.packageName)
-
-    val builder = Player.Commands.Builder().addAll(baseCommands)
-
-    if (isWearController) {
-      builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
-      builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-      builder.remove(Player.COMMAND_SEEK_TO_NEXT)
-      builder.remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-    }
-    return builder.build()
-  }
-
   companion object {
-    private const val CHAPTER_START_THRESHOLD_MS = 3_000L
-
-    private const val KEY_CHAPTER_START_MS = "chapter_start_ms"
-
     /** Grants app-only actions without exposing them to external controllers. */
-    fun buildSessionCommands(
-      isAppUiController: Boolean,
-      base: SessionCommands = SessionCommands.Builder().build()
-    ): SessionCommands {
-      val actions = if (isAppUiController) {
+    fun buildSessionCommands(controllerInfo: MediaSession.ControllerInfo): SessionCommands {
+      val base = if (PlaybackConstants.isAllowedMediaBrowser(controllerInfo)) {
+        MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+      } else {
+        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+      }
+      val actions = if (PlaybackConstants.isAppUiController(controllerInfo)) {
         PlaybackConstants.ALL_SESSION_ACTIONS
       } else {
         PlaybackConstants.MEDIA_CONTROL_SESSION_ACTIONS
@@ -215,7 +121,13 @@ class SessionController(
       return builder.build()
     }
 
-    fun buildBasePlayerCommands(player: Player?, allowSeeking: Boolean): Player.Commands {
+    fun buildPlayerCommands(
+      player: Player?,
+      controllerInfo: MediaSession.ControllerInfo,
+      allowSeekingOnMediaControls: Boolean
+    ): Player.Commands {
+      val allowSeeking =
+        PlaybackConstants.isAppUiController(controllerInfo) || allowSeekingOnMediaControls
       val availablePlayerCommands = player?.availableCommands
       val builder = Player.Commands.Builder()
       if (availablePlayerCommands != null) builder.addAll(availablePlayerCommands)

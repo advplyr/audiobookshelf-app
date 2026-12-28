@@ -5,16 +5,26 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 
 /**
- * Player wrapper that keeps next/previous useful for audiobooks: skip commands fall back to
- * seekForward/seekBack when there is no adjacent media item, so single-file books still respond
- * to hardware next/previous buttons (BT headsets, car controls) instead of doing nothing.
+ * Next/previous from watches, headsets and car controls jump by the user's jump settings.
+ * Only the media item variants, used by the track buttons, change tracks.
  *
- * Per-controller behavior (e.g. Wear mapping skips to seeks) is handled at the session layer,
- * not here. Device volume is handled natively by ExoPlayer (deviceVolumeControlEnabled) and
- * CastPlayer, so this wrapper deliberately does not touch it.
+ * Device volume is handled natively by ExoPlayer (deviceVolumeControlEnabled) and CastPlayer,
+ * so this wrapper deliberately does not touch it.
  */
 @UnstableApi
-class AbsPlayerWrapper(player: Player) : ForwardingPlayer(player) {
+class AbsPlayerWrapper(
+  player: Player,
+  private val jumpBackward: () -> Unit,
+  private val jumpForward: () -> Unit
+) : ForwardingPlayer(player) {
+
+  override fun seekBack() = jumpBackward()
+
+  override fun seekForward() = jumpForward()
+
+  override fun seekToPrevious() = jumpBackward()
+
+  override fun seekToNext() = jumpForward()
 
   override fun getAvailableCommands(): Player.Commands {
     return super.getAvailableCommands().buildUpon()
@@ -33,19 +43,11 @@ class AbsPlayerWrapper(player: Player) : ForwardingPlayer(player) {
 
   override fun hasPreviousMediaItem(): Boolean = true
 
-  override fun seekToNextMediaItem() = handleNext { super.seekToNextMediaItem() }
-
-  override fun seekToNext() = handleNext { super.seekToNext() }
-
-  override fun seekToPreviousMediaItem() = handlePrevious { super.seekToPreviousMediaItem() }
-
-  override fun seekToPrevious() = handlePrevious { super.seekToPrevious() }
-
-  private fun handleNext(skipToNextAction: () -> Unit) {
-    if (super.hasNextMediaItem()) skipToNextAction() else seekForward()
+  override fun seekToNextMediaItem() {
+    if (super.hasNextMediaItem()) super.seekToNextMediaItem() else jumpForward()
   }
 
-  private fun handlePrevious(skipToPreviousAction: () -> Unit) {
-    if (super.hasPreviousMediaItem()) skipToPreviousAction() else seekBack()
+  override fun seekToPreviousMediaItem() {
+    if (super.hasPreviousMediaItem()) super.seekToPreviousMediaItem() else jumpBackward()
   }
 }

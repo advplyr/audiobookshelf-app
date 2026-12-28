@@ -50,6 +50,7 @@ class PlaybackController(private val context: Context) {
   private val isOnMainThread get() = Looper.myLooper() == Looper.getMainLooper()
   private val isConnectionInProgress = AtomicBoolean(false)
   private val isDisconnectionInProgress = AtomicBoolean(false)
+  private val pendingOnConnect = mutableListOf<() -> Unit>()
   private var mediaControllerFuture: ListenableFuture<MediaController>? = null
   private var mediaController: MediaController? = null
   private var activePlaybackSession: PlaybackSession? = null
@@ -78,12 +79,19 @@ class PlaybackController(private val context: Context) {
   var listener: Listener? = null
 
   fun connect(onConnectionSuccess: (() -> Unit)? = null) {
+    if (!isOnMainThread) {
+      mainHandler.post { connect(onConnectionSuccess) }
+      return
+    }
     if (mediaController != null) {
-      onConnectionSuccess?.let { mainHandler.post(it) }
+      onConnectionSuccess?.invoke()
       return
     }
     if (isDisconnectionInProgress.get()) {
       return
+    }
+    if (onConnectionSuccess != null) {
+      pendingOnConnect.add(onConnectionSuccess)
     }
     if (!isConnectionInProgress.compareAndSet(false, true)) {
       return
@@ -116,14 +124,19 @@ class PlaybackController(private val context: Context) {
             maybeAttachToServiceSession(it)
             maybeClearStaleUiSession(it)
           }
-          onConnectionSuccess?.invoke()
+          val callbacks = pendingOnConnect.toList()
+          pendingOnConnect.clear()
+          callbacks.forEach { it() }
         }
       }
 
       override fun onFailure(throwable: Throwable) {
         Log.e(TAG, "MediaController connection failure", throwable)
-        isConnectionInProgress.set(false)
         mainHandler.post {
+          // Reset together so a connect() in between cannot have its callback dropped.
+          isConnectionInProgress.set(false)
+          pendingOnConnect.clear()
+          isPreparingPlayback = false
           listener?.onPlaybackFailed(
             throwable.message ?: "Controller connection failed"
           )
@@ -156,6 +169,7 @@ class PlaybackController(private val context: Context) {
     this@PlaybackController.mediaController = null
     mediaControllerFuture = null
     isConnectionInProgress.set(false)
+    pendingOnConnect.clear()
     isPreparingPlayback = false
     lastNotifiedIsPlaying = null
     forceNextPlayingStateUpdate = false
@@ -414,6 +428,7 @@ class PlaybackController(private val context: Context) {
     val session = activePlaybackSession ?: return
     val controller = mediaController ?: return
 
+    lastEmittedMetadata = null
     val clampedPositionMs = positionMs.coerceIn(0L, session.totalDurationMs)
     session.currentTime = clampedPositionMs / 1000.0
 

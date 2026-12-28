@@ -231,7 +231,7 @@ constructor(private val host: SleepTimerHost) {
   }
 
   /** Clears the sleep timer. */
-  private fun clearSleepTimer() {
+  fun clearSleepTimer() {
     sleepTimerTask?.cancel()
     sleepTimerTask = null
     sleepTimerEndTime = 0

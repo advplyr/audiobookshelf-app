@@ -1,6 +1,5 @@
 package com.audiobookshelf.app.plugins
 
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -582,14 +581,8 @@ class AbsDatabase : Plugin() {
         mainActivity.foregroundService.setMediaSessionConnectorPlaybackActions()
       }
 
-      // Also notify Media3 playback service (if present) to refresh media session / notification commands
-      try {
-        val intent =
-          Intent(mainActivity, com.audiobookshelf.app.player.media3.Media3PlaybackService::class.java)
-        intent.action = "UPDATE_COMMANDS"
-        mainActivity.startService(intent)
-      } catch (t: Throwable) {
-        Log.w(tag, "Failed to notify Media3PlaybackService: ${t.message}")
+      if (BuildConfig.USE_MEDIA3) {
+        com.audiobookshelf.app.player.media3.Media3PlaybackService.onDeviceSettingsChanged()
       }
 
       call.resolve(deviceDataToJSObject(DeviceManager.deviceData))

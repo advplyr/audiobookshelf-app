@@ -30,7 +30,6 @@ class Media3BrowseDataLoader(private val mediaManager: MediaManager) {
   private val seriesListRequests: MutableMap<String, Deferred<List<LibrarySeriesItem>>> = mutableMapOf()
   private val collectionsListRequests: MutableMap<String, Deferred<List<LibraryCollection>>> = mutableMapOf()
 
-  // Persistent caches to avoid repeated server hits during navigation
   private val authorsCache = mutableMapOf<String, List<LibraryAuthorItem>>()
   private val seriesCache = mutableMapOf<String, List<LibrarySeriesItem>>()
   private val collectionsCache = mutableMapOf<String, List<LibraryCollection>>()
@@ -145,20 +144,20 @@ class Media3BrowseDataLoader(private val mediaManager: MediaManager) {
 
   suspend fun loadLibraryDiscoveryBooksWithAudio(libraryId: String): List<LibraryItem> =
     coalescedLoad(discoveryBooksRequests, libraryId) {
-      withMediaManagerCallback {
+      attachLocalLibraryItemIds(withMediaManagerCallback {
         mediaManager.loadLibraryDiscoveryBooksWithAudio(libraryId) { result ->
           it(result)
         }
-      }
+      })
     }
 
   suspend fun loadAuthorBooksWithAudio(libraryId: String, authorId: String): List<LibraryItem> =
     coalescedLoad(authorBooksRequests, "$libraryId:$authorId") {
-      withMediaManagerCallback {
+      attachLocalLibraryItemIds(withMediaManagerCallback {
         mediaManager.loadAuthorBooksWithAudio(libraryId, authorId) { result ->
           it(result)
         }
-      }
+      })
     }
 
   suspend fun loadLibrarySeriesItemsWithAudio(
@@ -166,11 +165,11 @@ class Media3BrowseDataLoader(private val mediaManager: MediaManager) {
     seriesId: String
   ): List<LibraryItem> =
     coalescedLoad(seriesItemsRequests, "$libraryId:$seriesId") {
-      withMediaManagerCallback {
+      attachLocalLibraryItemIds(withMediaManagerCallback {
         mediaManager.loadLibrarySeriesItemsWithAudio(libraryId, seriesId) { result ->
           it(result)
         }
-      }
+      })
     }
 
   suspend fun loadLibraryCollectionBooksWithAudio(
@@ -178,11 +177,11 @@ class Media3BrowseDataLoader(private val mediaManager: MediaManager) {
     collectionId: String
   ): List<LibraryItem> =
     coalescedLoad(collectionBooksRequests, "$libraryId:$collectionId") {
-      withMediaManagerCallback {
+      attachLocalLibraryItemIds(withMediaManagerCallback {
         mediaManager.loadLibraryCollectionBooksWithAudio(libraryId, collectionId) { result ->
           it(result)
         }
-      }
+      })
     }
 
   suspend fun loadPodcastEpisodes(podcastId: String, context: Context): List<MediaItem> {
@@ -206,7 +205,12 @@ class Media3BrowseDataLoader(private val mediaManager: MediaManager) {
   suspend fun loadRecentShelfEpisodes(libraryId: String): List<LibraryItem> =
     loadRecentShelfLibraryItems(libraryId, "episode") { (it as? LibraryShelfEpisodeEntity)?.entities }
 
-  /** Adds local IDs so downloaded copies play locally. */
+  private fun attachLocalLibraryItemIds(items: List<LibraryItem>): List<LibraryItem> {
+    if (items.isEmpty()) return items
+    val localItemsByLId = DeviceManager.dbManager.getLocalLibraryItemsByLId()
+    return items.onEach { it.localLibraryItemId = localItemsByLId[it.id]?.id }
+  }
+
   private suspend fun loadRecentShelfLibraryItems(
     libraryId: String,
     shelfType: String,
@@ -216,11 +220,7 @@ class Media3BrowseDataLoader(private val mediaManager: MediaManager) {
       mediaManager.getLibraryRecentShelfByType(libraryId, shelfType, it)
     }
     val entities = entitiesOf(recentShelf) ?: return emptyList()
-    val localItemsByLId = DeviceManager.dbManager.getLocalLibraryItemsByLId()
-    return entities.map { item ->
-      item.localLibraryItemId = localItemsByLId[item.id]?.id
-      item
-    }
+    return attachLocalLibraryItemIds(entities)
   }
 
   companion object {

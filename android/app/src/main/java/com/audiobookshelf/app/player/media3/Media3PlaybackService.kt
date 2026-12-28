@@ -3,6 +3,7 @@ package com.audiobookshelf.app.player.media3
 import android.app.PendingIntent
 import android.content.*
 import android.os.*
+import androidx.media.MediaBrowserServiceCompat
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.*
@@ -26,11 +27,9 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   companion object {
     val TAG: String = Media3PlaybackService::class.java.simpleName
 
-    // Resolved item cache
     private const val RESOLVED_CACHE_TTL_MS = 5_000L
     private const val RESOLVED_CACHE_LIMIT = 6
 
-    // Shutdown timeouts
     private const val TASK_REMOVAL_CLOSE_TIMEOUT_MS = 5_000L
     private const val FINAL_SYNC_TIMEOUT_MS = 500L
 
@@ -40,34 +39,42 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
 
     val hasLiveSession: Boolean
       get() = instance?.currentPlaybackSession != null
+
+    fun onDeviceSettingsChanged() {
+      instance?.updateMediaSessionPlaybackActions()
+    }
+
+    fun dispatchWidgetAction(action: String): Boolean {
+      val service = instance?.takeIf { it.currentPlaybackSession != null } ?: return false
+      service.handleWidgetCommand(action)
+      return true
+    }
   }
 
-  // Service lifecycle
   private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
-  // Media3 player and session
   private var mediaSession: MediaLibrarySession? = null
   private lateinit var player: Player
   private var playbackPipeline: PlaybackPipeline? = null
 
-  // Playback collaborators
   private lateinit var apiHandler: ApiHandler
   private lateinit var mediaManager: MediaManager
+  private lateinit var newestProgress: NewestProgressResolver
   private lateinit var browseTree: Media3BrowseTree
   private lateinit var autoLibraryCoordinator: Media3AutoLibraryCoordinator
   private lateinit var progressSync: Media3ProgressSyncCoordinator
   private lateinit var media3SessionManager: Media3SessionManager
   private lateinit var media3NotificationManager: Media3NotificationManager
+
+  private val boundBrowserActions = mutableSetOf<String>()
   private val sleepTimerCoordinator = SleepTimerCoordinator(serviceScope)
   private var networkStateListener: NetworkMonitor.Listener? = null
 
-  // Event and progress state
   private val eventPipeline = Media3EventPipeline()
   override val playbackMetrics = PlaybackMetricsRecorder()
   private val currentPlaybackSession: PlaybackSession?
     get() = media3SessionManager.currentPlaybackSession
 
-  // Player lifecycle state
   @Volatile
   override var isPlayerInitialized = false
   private val hasActivePlayer: Boolean
@@ -132,21 +139,18 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     )
   }
 
-  // Audio configuration
   private val speechAudioAttributes = AudioAttributes.Builder()
     .setUsage(C.USAGE_MEDIA)
     .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
     .build()
 
-  // Playback controls
-  private var jumpBackwardMs: Long = 10000L
-  private var jumpForwardMs: Long = 10000L
+  private val jumpBackwardMs get() = deviceSettings.jumpBackwardsTimeMs
+  private val jumpForwardMs get() = deviceSettings.jumpForwardTimeMs
   private val closePlaybackSignal: CompletableDeferred<Unit>?
     get() = media3SessionManager.closePlaybackSignalSnapshot
 
   private val widgetPresenter by lazy { WidgetPresenter(this) }
 
-  // Session commands
   private val cyclePlaybackSpeedCommand =
     PlaybackConstants.sessionCommand(PlaybackConstants.Commands.CYCLE_PLAYBACK_SPEED)
   private val seekBackIncrementCommand =
@@ -154,7 +158,6 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   private val seekForwardIncrementCommand =
     PlaybackConstants.sessionCommand(PlaybackConstants.Commands.SEEK_FORWARD_INCREMENT)
 
-  // Browse cache and device settings
   private val resolvedCache = ResolvedPlayableCache(
     RESOLVED_CACHE_TTL_MS,
     RESOLVED_CACHE_LIMIT
@@ -172,7 +175,6 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     DbManager.initialize(this)
     restoreServerConnectionConfigIfNeeded()
     DeviceManager.initializeWidgetUpdater(this)
-    applyJumpIncrementsFromDeviceSettings()
     setupMediaManagers()
     registerNetworkMonitor()
 
@@ -242,6 +244,33 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     return mediaSession
   }
 
+  private fun browserAction(intent: Intent?): String? =
+    intent?.action?.takeIf {
+      it == MediaBrowserServiceCompat.SERVICE_INTERFACE || it == SERVICE_INTERFACE
+    }
+
+  override fun onBind(intent: Intent?): IBinder? {
+    browserAction(intent)?.let { boundBrowserActions.add(it) }
+    return super.onBind(intent)
+  }
+
+  override fun onRebind(intent: Intent?) {
+    browserAction(intent)?.let { boundBrowserActions.add(it) }
+    super.onRebind(intent)
+  }
+
+  override fun onUnbind(intent: Intent?): Boolean {
+    super.onUnbind(intent)
+    browserAction(intent)?.let { action ->
+      boundBrowserActions.remove(action)
+      if (boundBrowserActions.isEmpty() && this::media3NotificationManager.isInitialized) {
+        updateTrackNavigationButtons()
+      }
+    }
+    // Required for onRebind, and for later onUnbind calls.
+    return true
+  }
+
   /** Android Auto can start the service before the UI restores the last server connection. */
   private fun restoreServerConnectionConfigIfNeeded() {
     if (DeviceManager.serverConnectionConfig != null) return
@@ -254,7 +283,8 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   private fun setupMediaManagers() {
     apiHandler = ApiHandler(this)
     mediaManager = MediaManager(apiHandler, this)
-    browseTree = Media3BrowseTree(this, mediaManager)
+    newestProgress = NewestProgressResolver(this, apiHandler, mediaManager)
+    browseTree = Media3BrowseTree(this, mediaManager, newestProgress)
     autoLibraryCoordinator = Media3AutoLibraryCoordinator(
       mediaManager,
       browseTree,
@@ -345,22 +375,23 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     progressSync.reset()
   }
 
-  override fun closeSessionOnServer(sessionId: String) {
-    progressSync.closeSessionOnServer(sessionId)
+  override fun closeSessionOnServer(session: PlaybackSession) {
+    progressSync.closeSessionOnServer(session)
   }
 
   override fun onPlayStarted(sessionId: String) {
     ensureSleepTimerStarted()
     sleepTimerCoordinator.handlePlayStarted(sessionId)
+    updateTrackNavigationButtons()
     val sessionAssignTimestampMs = media3SessionManager.sessionAssignTimestampMs
     if (sessionAssignTimestampMs > 0L) {
       media3SessionManager.resetSessionAssignTimestamp()
     }
   }
 
-  override fun setSleepTimer(sessionId: String, timeMs: Long, isChapter: Boolean) {
+  override fun setSleepTimer(sessionId: String, timeMs: Long, isChapter: Boolean): Boolean {
     ensureSleepTimerStarted()
-    sleepTimerCoordinator.setManualTimer(sessionId, timeMs, isChapter)
+    return sleepTimerCoordinator.setManualTimer(sessionId, timeMs, isChapter)
   }
 
   override fun cancelSleepTimer() {
@@ -441,23 +472,17 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     playbackMetrics.recordServiceReady()
   }
 
-  private fun applyJumpIncrementsFromDeviceSettings() {
-    val settings = deviceSettings
-    jumpBackwardMs = settings.jumpBackwardsTimeMs
-    jumpForwardMs = settings.jumpForwardTimeMs
-  }
-
   private fun cleanupPlaybackResources() {
     mediaSession?.run {
       release()
       mediaSession = null
     }
-    if (isPlayerInitialized && this::player.isInitialized) {
+    // closePlayback clears isPlayerInitialized without releasing the player.
+    isPlayerInitialized = false
+    if (this::player.isInitialized) {
       player.release()
-      isPlayerInitialized = false
     }
     sleepTimerCoordinator.release()
-    SleepTimerNotificationCenter.unregister()
   }
 
   private fun initializePlayer() {
@@ -466,8 +491,8 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     pipeline.initializePlayer(
       enableMp3IndexSeeking = deviceSettings.enableMp3IndexSeeking,
       speechAttributes = speechAudioAttributes,
-      seekBackIncrementMs = jumpBackwardMs,
-      seekForwardIncrementMs = jumpForwardMs,
+      jumpBackward = ::jumpBackward,
+      jumpForward = ::jumpForward,
       onPlayerReady = { playerWrapper ->
         this@Media3PlaybackService.player = playerWrapper
         updateMediaPlayerExtra()
@@ -503,9 +528,8 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     // which leaves playback silent for ~14s after the receiver is already connected.
     val session = currentPlaybackSession
     if (session != null && isCast) {
-      reloadQueueForCast(session)
+      queueManager.reloadForCast(player, session, wasPlaying = player.isPlaying)
     }
-
   }
 
   // The SDK rejoins a playing receiver without telling the app which session it holds, so nothing
@@ -521,15 +545,6 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     AbsLogger.info(TAG, "tryAdoptReceiverSession: Adopting the session playing on the receiver")
     switchPlaybackSession(saved)
     startProgressSyncIfPlaying(saved)
-  }
-
-  private fun reloadQueueForCast(session: PlaybackSession) {
-    val wasPlaying = player.isPlaying
-    // CastPlayer has already swapped in the receiver by the time this runs, so the player
-    // reports position 0 rather than null and the session holds the real position.
-    val playerPosition = currentAbsolutePositionMs() ?: 0L
-    val currentPosition = if (playerPosition > 0L) playerPosition else session.currentTimeMs
-    queueManager.reloadForCast(player, session, currentPosition, wasPlaying)
   }
 
   private fun switchPlaybackSession(
@@ -585,7 +600,7 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   private fun positionModel(session: PlaybackSession): PlaybackPositionModel =
     PlaybackPositionModel(session, if (isPlayerInitialized) player else null)
 
-  override fun currentAbsolutePositionMs(): Long? {
+  private fun currentAbsolutePositionMs(): Long? {
     if (!isPlayerInitialized) return null
     val session = currentPlaybackSession ?: return null
     return positionModel(session).bookAbsoluteMsOrNull()
@@ -710,10 +725,15 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
         episodeId = session.episodeId,
         forceTranscode = session.isHLS
       ) ?: return@launch
+      newestProgress.applyTo(newSession)
+      if (currentPlaybackSession?.id != session.id || !hasActivePlayer) {
+        closeSessionOnServer(newSession)
+        return@launch
+      }
       val currentSpeed = currentPlaybackSpeed()
       prepareAndPlaySession(
         newSession,
-        playWhenReady = true,
+        playWhenReady = player.playWhenReady,
         playbackSpeed = currentSpeed,
         syncOnSwitch = false
       )
@@ -802,11 +822,7 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   }
 
   private fun createSessionCallback(): Media3SessionCallback {
-    val seekConfig = SeekConfig(
-      allowSeekingOnMediaControls = deviceSettings.allowSeekingOnMediaControls
-    )
     val sessionController = SessionController(
-      availableSessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS,
       host = this
     )
 
@@ -819,9 +835,11 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
       mediaManager = mediaManager,
       playerProvider = { player },
       isCastActive = { isCastActive },
-      seekConfig = seekConfig,
+      allowSeekingOnMediaControls = { deviceSettings.allowSeekingOnMediaControls },
       browseApi = this,
       awaitFinalSync = { progressSync.awaitFinalSync(FINAL_SYNC_TIMEOUT_MS) },
+      // Posted so the new browser is already in connectedControllers.
+      onLibraryRootRequested = { serviceScope.launch { updateTrackNavigationButtons() } },
       sessionController = sessionController
     )
   }
@@ -843,23 +861,6 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
 
   private fun updateMediaSessionPlaybackActions() {
     commandPolicy.applyTo(mediaSession, if (this::player.isInitialized) player else null)
-  }
-
-  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    when (intent?.action) {
-      "UPDATE_COMMANDS" -> {
-        updateMediaSessionPlaybackActions()
-        return START_STICKY
-      }
-
-      PlaybackConstants.WidgetActions.PLAY_PAUSE,
-      PlaybackConstants.WidgetActions.FAST_FORWARD,
-      PlaybackConstants.WidgetActions.REWIND -> {
-        handleWidgetCommand(intent.action)
-        return START_STICKY
-      }
-    }
-    return super.onStartCommand(intent, flags, startId)
   }
 
   private fun createSessionActivityIntent(): PendingIntent {
@@ -891,7 +892,9 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   private fun updateTrackNavigationButtons() {
     val session = currentPlaybackSession
     val hasMultipleTracks = (session?.audioTracks?.size ?: 0) > 1
-    media3NotificationManager.setTrackNavigationEnabled(hasMultipleTracks && !isCastActive)
+    media3NotificationManager.setTrackNavigationEnabled(
+      hasMultipleTracks && !isCastActive && isAndroidAutoControllerConnected()
+    )
     media3NotificationManager.refreshMediaButtonPreferences(mediaSession)
   }
 
@@ -908,7 +911,7 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
     )
   }
 
-  private fun handleWidgetCommand(action: String?) {
+  private fun handleWidgetCommand(action: String) {
     when (action) {
       PlaybackConstants.WidgetActions.PLAY_PAUSE -> togglePlayPauseFromWidget()
       PlaybackConstants.WidgetActions.FAST_FORWARD -> seekFromWidget(forward = true)
@@ -928,11 +931,22 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   }
 
   private fun jumpBySession(deltaMs: Long) {
-    val session = currentPlaybackSession ?: return
+    val session = currentPlaybackSession
+    if (session == null) {
+      jumpWithinCurrentItem(deltaMs)
+      return
+    }
     val current = positionModel(session).bookAbsoluteMs()
     val target = (current + deltaMs).coerceIn(0L, session.totalDurationMs)
     session.currentTime = target / 1000.0
     seekToSessionPosition(session)
+  }
+
+  private fun jumpWithinCurrentItem(deltaMs: Long) {
+    if (!hasActivePlayer || player.mediaItemCount == 0) return
+    val target = (player.currentPosition + deltaMs).coerceAtLeast(0L)
+    val durationMs = player.duration
+    player.seekTo(if (durationMs == C.TIME_UNSET) target else target.coerceAtMost(durationMs))
   }
 
   override fun jumpBackward() = jumpBySession(-jumpBackwardMs)
@@ -940,7 +954,7 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   override fun jumpForward() = jumpBySession(jumpForwardMs)
 
   private fun seekFromWidget(forward: Boolean) {
-    jumpBySession(if (forward) jumpForwardMs else jumpBackwardMs)
+    if (forward) jumpForward() else jumpBackward()
     notifyWidgetState()
   }
 
@@ -962,6 +976,8 @@ class Media3PlaybackService : MediaLibraryService(), PlaybackEventSink, Playback
   }
 
   private fun isAndroidAutoControllerConnected(): Boolean {
+    // Media3 keeps listing Auto's controller after the car disconnects.
+    if (boundBrowserActions.isEmpty()) return false
     val controllers = mediaSession?.connectedControllers ?: return false
     return controllers.any { info ->
       val pkg = info.packageName.lowercase()

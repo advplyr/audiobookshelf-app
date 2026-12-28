@@ -5,16 +5,12 @@ import com.audiobookshelf.app.managers.SleepTimerHost
 import com.audiobookshelf.app.managers.SleepTimerManager
 import kotlinx.coroutines.CoroutineScope
 
-const val SLEEP_TIMER_WAKE_UP_EXPIRATION = 2 * 60 * 1000L // 2 minutes
+const val SLEEP_TIMER_WAKE_UP_EXPIRATION = 2 * 60 * 1000L
 
-/**
- * Bridges sleep timer to player implementations. Provides playback state,
- * control methods, and UI notification callbacks.
- */
 interface SleepTimerHostAdapter {
   val context: Context
-  fun currentTimeMs(): Long // Playback position (ms)
-  fun durationMs(): Long // Total media duration (ms)
+  fun currentTimeMs(): Long
+  fun durationMs(): Long
   fun isPlaying(): Boolean
   fun playbackSpeed(): Float
   fun setVolume(volume: Float) // 0.0-1.0 for fade-out
@@ -58,9 +54,11 @@ class SleepTimerCoordinator(
 
   @Synchronized
   fun release() {
+    // The manager unregisters its sensor through the shake controller, so it goes first.
+    sleepTimerManager?.clearSleepTimer()
+    sleepTimerManager = null
     shakeController?.release()
     shakeController = null
-    sleepTimerManager = null
     sleepTimerEndObserved = false
     lastSleepTimerEndedSessionId = null
     hostAdapter = null

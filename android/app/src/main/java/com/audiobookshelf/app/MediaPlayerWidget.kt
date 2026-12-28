@@ -31,6 +31,21 @@ import com.bumptech.glide.request.transition.Transition
  */
 class MediaPlayerWidget : AppWidgetProvider() {
   val tag = "MediaPlayerWidget"
+
+  @OptIn(UnstableApi::class)
+  override fun onReceive(context: Context, intent: Intent) {
+    val action = intent.action
+    if (BuildConfig.USE_MEDIA3 && action != null && action in PlaybackConstants.WidgetActions.ALL) {
+      if (!Media3PlaybackService.dispatchWidgetAction(action)) {
+        DbManager.initialize(context)
+        DeviceManager.initializeWidgetUpdater(context)
+        DeviceManager.widgetUpdater?.onPlayerClosed()
+      }
+      return
+    }
+    super.onReceive(context, intent)
+  }
+
   override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
     Log.d(tag, "onUpdate $appWidgetIds")
   }
@@ -146,7 +161,6 @@ internal fun updateAppWidget(
   appWidgetManager.updateAppWidget(appWidgetId, views)
 }
 
-@OptIn(UnstableApi::class)
 private fun buildMedia3WidgetPendingIntent(
   context: Context,
   action: String,
@@ -154,8 +168,8 @@ private fun buildMedia3WidgetPendingIntent(
 ): PendingIntent {
   val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
   val requestCode = action.hashCode() + appWidgetId
-  val intent = Intent(context, Media3PlaybackService::class.java).apply {
+  val intent = Intent(context, MediaPlayerWidget::class.java).apply {
     this.action = action
   }
-  return PendingIntent.getService(context, requestCode, intent, flags)
+  return PendingIntent.getBroadcast(context, requestCode, intent, flags)
 }

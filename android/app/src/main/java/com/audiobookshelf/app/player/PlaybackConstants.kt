@@ -4,7 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import com.audiobookshelf.app.BuildConfig
 import com.audiobookshelf.app.data.DeviceInfo
@@ -16,19 +20,28 @@ import com.audiobookshelf.app.data.DeviceInfo
 const val PLAYER_MEDIA3 = "media3-exoplayer"
 
 object PlaybackConstants {
-  // Intent/command extras used when sending playback commands or building media items
-  const val DISPLAY_SPEED = "display_speed"
   const val MEDIA_PLAYER = "media_player"
   const val MEDIA3_NOTIFICATION_CHANNEL_ID = "media3_playback_channel"
 
   /** Connection hint marking the app's own UI MediaController (vs notification/Auto/Wear controllers) */
   const val KEY_IS_APP_UI_CONTROLLER = "isAppUiController"
 
-  /** Single predicate for detecting Wear OS controllers so command sets and skip-to-seek mapping agree */
-  fun isWearController(packageName: String): Boolean =
-    packageName.contains("wear", ignoreCase = true)
+  @OptIn(UnstableApi::class)
+  fun isAppUiController(controllerInfo: MediaSession.ControllerInfo): Boolean =
+    controllerInfo.uid == Process.myUid() &&
+      controllerInfo.connectionHints.getBoolean(KEY_IS_APP_UI_CONTROLLER, false)
 
-  /** Device info for server play request payloads; shared by the Media3 service, browse tree, and backend */
+  @OptIn(UnstableApi::class)
+  fun isAllowedMediaBrowser(controllerInfo: MediaSession.ControllerInfo): Boolean {
+    if (controllerInfo.uid == Process.myUid()) return true
+    val pkg = controllerInfo.packageName
+    return pkg == ANDROID_AUTO_PKG_NAME ||
+      pkg == ANDROID_AUTO_SIMULATOR_PKG_NAME ||
+      pkg == ANDROID_WEARABLE_PKG_NAME ||
+      pkg == ANDROID_GSEARCH_PKG_NAME ||
+      pkg == ANDROID_AUTOMOTIVE_PKG_NAME
+  }
+
   @SuppressLint("HardwareIds")
   fun buildDeviceInfo(context: Context): DeviceInfo {
     val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
@@ -45,9 +58,6 @@ object PlaybackConstants {
     const val CYCLE_PLAYBACK_SPEED = "com.audiobookshelf.app.player.CYCLE_PLAYBACK_SPEED"
     const val SEEK_BACK_INCREMENT = "com.audiobookshelf.app.player.SEEK_BACK_INCREMENT"
     const val SEEK_FORWARD_INCREMENT = "com.audiobookshelf.app.player.SEEK_FORWARD_INCREMENT"
-    const val SEEK_TO_PREVIOUS_CHAPTER = "com.audiobookshelf.app.player.SEEK_TO_PREVIOUS_CHAPTER"
-    const val SEEK_TO_NEXT_CHAPTER = "com.audiobookshelf.app.player.SEEK_TO_NEXT_CHAPTER"
-    const val SEEK_TO_CHAPTER = "com.audiobookshelf.app.player.SEEK_TO_CHAPTER"
     const val SEEK_TO_PREVIOUS_TRACK = "com.audiobookshelf.app.player.SEEK_TO_PREVIOUS_TRACK"
     const val SEEK_TO_NEXT_TRACK = "com.audiobookshelf.app.player.SEEK_TO_NEXT_TRACK"
     const val CLOSE_PLAYBACK = "com.audiobookshelf.app.player.CLOSE_PLAYBACK"
@@ -59,6 +69,8 @@ object PlaybackConstants {
     const val PLAY_PAUSE = "com.audiobookshelf.app.widget.PLAY_PAUSE"
     const val FAST_FORWARD = "com.audiobookshelf.app.widget.FAST_FORWARD"
     const val REWIND = "com.audiobookshelf.app.widget.REWIND"
+
+    val ALL = setOf(PLAY_PAUSE, FAST_FORWARD, REWIND)
   }
 
   object SleepTimer {
@@ -84,9 +96,6 @@ object PlaybackConstants {
   )
 
   private val APP_UI_SESSION_ACTIONS: List<String> = listOf(
-    Commands.SEEK_TO_PREVIOUS_CHAPTER,
-    Commands.SEEK_TO_NEXT_CHAPTER,
-    Commands.SEEK_TO_CHAPTER,
     Commands.SYNC_PROGRESS_FORCE,
     Commands.RESYNC_SLEEP_TIMER,
     SleepTimer.ACTION_SET,
@@ -98,8 +107,5 @@ object PlaybackConstants {
   val ALL_SESSION_ACTIONS: List<String> =
     MEDIA_CONTROL_SESSION_ACTIONS + APP_UI_SESSION_ACTIONS
 
-  /**
-   * Convenience helper to create a SessionCommand for the given action using an empty Bundle.
-   */
   fun sessionCommand(action: String): SessionCommand = SessionCommand(action, Bundle.EMPTY)
 }

@@ -24,7 +24,7 @@ interface PlaybackSessionHost {
   fun claimTerminalSync(): Boolean
   fun startProgressSyncIfPlaying(session: PlaybackSession)
   fun resetProgressSyncState()
-  fun closeSessionOnServer(sessionId: String)
+  fun closeSessionOnServer(session: PlaybackSession)
 
   fun notifyWidgetState(isPlaybackClosed: Boolean = false, isPlayingOverride: Boolean? = null)
 }
@@ -49,14 +49,12 @@ interface PlaybackEventSink : PlaybackSessionHost {
 }
 
 interface PlaybackCommandTarget : PlaybackSessionHost {
-  fun currentAbsolutePositionMs(): Long?
-
   fun closePlayback(calledOnError: Boolean = false, onPlaybackStopped: (() -> Unit)? = null)
   fun jumpBackward()
   fun jumpForward()
   fun cyclePlaybackSpeed(): Float
 
-  fun setSleepTimer(sessionId: String, timeMs: Long, isChapter: Boolean)
+  fun setSleepTimer(sessionId: String, timeMs: Long, isChapter: Boolean): Boolean
   fun cancelSleepTimer()
   fun adjustSleepTimer(deltaMs: Long, increase: Boolean)
   fun getSleepTimerTimeMs(): Long

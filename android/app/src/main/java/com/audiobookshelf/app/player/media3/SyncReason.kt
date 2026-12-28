@@ -1,6 +1,5 @@
 package com.audiobookshelf.app.player.media3
 
-/** Reasons a progress sync is requested. */
 object SyncReason {
   const val SAVE = "save"
   const val PAUSE = "pause"
@@ -9,7 +8,7 @@ object SyncReason {
   const val FINISHED = "finished"
   const val SWITCH = "switch"
 
-  val CRITICAL = setOf(PAUSE, STOP, CLOSE, FINISHED)
+  val CRITICAL = setOf(PAUSE, STOP, CLOSE, FINISHED, SWITCH)
 
   /** Reasons that still report a playback event when the sync itself returned no result. */
   val REPORT_WITHOUT_RESULT = setOf(PAUSE, STOP, FINISHED)

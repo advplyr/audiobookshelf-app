@@ -27,10 +27,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.guava.future
 import java.util.concurrent.ConcurrentHashMap
 
-data class SeekConfig(
-  val allowSeekingOnMediaControls: Boolean
-)
-
 interface BrowseApi {
   suspend fun resolve(mediaId: String, preferCast: Boolean): Media3BrowseTree.ResolvedPlayable?
   fun assignSession(session: PlaybackSession)
@@ -50,10 +46,11 @@ class Media3SessionCallback(
   private val mediaManager: MediaManager,
   private val playerProvider: () -> Player,
   private val isCastActive: () -> Boolean,
-  private val seekConfig: SeekConfig,
+  private val allowSeekingOnMediaControls: () -> Boolean,
   private val browseApi: BrowseApi,
   private val awaitFinalSync: suspend () -> Unit,
-  private val sessionController: SessionController? = null
+  private val onLibraryRootRequested: () -> Unit,
+  private val sessionController: SessionController
 ) : MediaLibraryService.MediaLibrarySession.Callback {
 
   companion object {
@@ -87,35 +84,14 @@ class Media3SessionCallback(
       return MediaSession.ConnectionResult.reject()
     }
 
-    val player = playerProvider()
-
-    val isAppUiController =
-      controller.connectionHints.getBoolean(PlaybackConstants.KEY_IS_APP_UI_CONTROLLER, false)
-
-    val playerCommands = sessionController?.buildPlayerCommands(
+    val playerCommands = SessionController.buildPlayerCommands(
+      player = playerProvider(),
       controllerInfo = controller,
-      allowSeekingOnMediaControls = seekConfig.allowSeekingOnMediaControls
-    ) ?: run {
-      debugLog(logTag) { "onConnect: sessionController is null, using fallback commands for pkg=${controller.packageName}" }
-      val availablePlayerCommands = player.availableCommands
-      Player.Commands.Builder().addAll(availablePlayerCommands)
-        .add(Player.COMMAND_SEEK_BACK)
-        .add(Player.COMMAND_SEEK_FORWARD)
-        .add(Player.COMMAND_PLAY_PAUSE)
-        .add(Player.COMMAND_GET_DEVICE_VOLUME)
-        .add(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS)
-        .add(Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS)
-        .build()
-    }
-
-    val sessionCommands = SessionController.buildSessionCommands(
-      isAppUiController,
-      sessionController?.availableSessionCommands
-        ?: MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+      allowSeekingOnMediaControls = allowSeekingOnMediaControls()
     )
 
     return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-      .setAvailableSessionCommands(sessionCommands)
+      .setAvailableSessionCommands(SessionController.buildSessionCommands(controller))
       .setAvailablePlayerCommands(playerCommands)
       .build()
   }
@@ -131,8 +107,7 @@ class Media3SessionCallback(
       PlaybackConstants.Commands.CLOSE_PLAYBACK -> {
         val future = SettableFuture.create<SessionResult>()
         val afterStop: () -> Unit = { future.set(SessionResult(SessionResult.RESULT_SUCCESS)) }
-        sessionController?.closePlayback(afterStop)
-          ?: future.set(SessionResult(SessionError.ERROR_UNKNOWN))
+        sessionController.closePlayback(afterStop)
         return future
       }
 
@@ -141,16 +116,14 @@ class Media3SessionCallback(
         // once the sync finishes, letting callers sequence a new session behind the old
         // session's final server sync.
         val future = SettableFuture.create<SessionResult>()
-        sessionController?.forceSyncProgress {
+        sessionController.forceSyncProgress {
           future.set(SessionResult(SessionResult.RESULT_SUCCESS))
-        } ?: future.set(SessionResult(SessionError.ERROR_UNKNOWN))
+        }
         return future
       }
 
       else -> {
-        val result = sessionController?.onCustomCommand(customCommand, args)
-          ?: SessionResult(SessionResult.RESULT_SUCCESS)
-        return Futures.immediateFuture(result)
+        return Futures.immediateFuture(sessionController.onCustomCommand(customCommand, args))
       }
     }
   }
@@ -284,7 +257,6 @@ class Media3SessionCallback(
     return MediaItem.Builder().setMediaId(mediaId).setMediaMetadata(metadata).build()
   }
 
-  /** Shared by explicit play requests and Auto's resumption request. */
   private suspend fun resolveForPlayback(mediaId: String): MediaSession.MediaItemsWithStartPosition? {
     val resolvedPlayable = browseApi.resolve(mediaId, isCastActive())
     if (resolvedPlayable == null || resolvedPlayable.mediaItems.isEmpty()) {
@@ -324,6 +296,7 @@ class Media3SessionCallback(
     browser: MediaSession.ControllerInfo,
     params: LibraryParams?
   ): ListenableFuture<LibraryResult<MediaItem>> {
+    onLibraryRootRequested()
     return Futures.immediateFuture(LibraryResult.ofItem(browseTree.getRootItem(), params))
   }
 

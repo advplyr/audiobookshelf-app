@@ -67,6 +67,7 @@ class Media3SessionManager(
       if (syncPreviousSession) {
         // Resetting here advances the generation and drops the outgoing callback's failure state.
         host.maybeSyncProgress(SyncReason.SWITCH, true, previous) { _ ->
+          host.closeSessionOnServer(previous)
           // Starting earlier would invalidate this callback's generation.
           if (currentPlaybackSession?.id == session.id) {
             host.startProgressSyncIfPlaying(session)
@@ -95,9 +96,7 @@ class Media3SessionManager(
         serviceScope.launch(Dispatchers.Main) {
           host.playbackMetrics.logSummary()
 
-          if (!session.isLocal && session.id.isNotEmpty()) {
-            host.closeSessionOnServer(session.id)
-          }
+          host.closeSessionOnServer(session)
 
           if (host.isPlayerInitialized) {
             host.playerOrNull()?.run {

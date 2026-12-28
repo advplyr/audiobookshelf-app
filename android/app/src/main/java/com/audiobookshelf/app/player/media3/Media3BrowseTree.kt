@@ -8,12 +8,9 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import com.audiobookshelf.app.R
 import com.audiobookshelf.app.data.LibraryItemWrapper
-import com.audiobookshelf.app.data.LocalLibraryItem
-import com.audiobookshelf.app.data.isNewerThanLocalProgress
 import com.audiobookshelf.app.data.PlayItemRequestPayload
 import com.audiobookshelf.app.data.PlaybackSession
 import com.audiobookshelf.app.data.PodcastEpisode
-import com.audiobookshelf.app.device.DeviceManager
 import com.audiobookshelf.app.media.MediaManager
 import com.audiobookshelf.app.media.getUriToAbsIconDrawable
 import com.audiobookshelf.app.player.PLAYER_MEDIA3
@@ -28,7 +25,8 @@ import kotlin.coroutines.resume
 @OptIn(UnstableApi::class)
 class Media3BrowseTree(
   private val context: Context,
-  private val mediaManager: MediaManager
+  private val mediaManager: MediaManager,
+  private val newestProgress: NewestProgressResolver
 ) {
 
   private val dataLoader = Media3BrowseDataLoader(mediaManager)
@@ -62,7 +60,9 @@ class Media3BrowseTree(
       context,
       preferServerUrisForCast = preferServerUrisForCast
     )
-    val resumePositionMs = resolveResumePositionMs(mediaTarget, playbackSession)
+    newestProgress.applyTo(playbackSession)
+    val resumePositionMs =
+      playbackSession.currentTimeMs.coerceIn(0L, playbackSession.totalDurationMs)
     val seekTarget = PlaybackPositionModel.seekTargetForPosition(
       playbackSession,
       resumePositionMs,
@@ -76,44 +76,6 @@ class Media3BrowseTree(
       startIndex = startIndex,
       startPositionMs = startPositionMs
     )
-  }
-
-  /** Chooses between cached server progress and possibly newer offline progress. */
-  private fun resolveResumePositionMs(
-    mediaTargetPair: MediaTarget,
-    session: PlaybackSession
-  ): Long {
-    val serverProgress = mediaManager.serverUserMediaProgress.find {
-      it.libraryItemId == mediaTargetPair.libraryItem.id && it.episodeId == mediaTargetPair.episode?.id
-    }
-    val serverProgressMs = serverProgress?.currentTime?.times(1000)?.toLong() ?: 0L
-    val sessionCurrentTimeMs = session.currentTimeMs
-
-    // Fresh local sessions have no useful timestamp; the persisted progress does.
-    val localLastUpdate = localProgressLastUpdate(mediaTargetPair, session)
-    val serverIsNewer = serverProgress?.isNewerThanLocalProgress(localLastUpdate) == true
-
-    // A newer local zero may represent a completed or reset item.
-    val resumeCandidateMs = when {
-      serverProgress == null -> sessionCurrentTimeMs
-      localLastUpdate == 0L -> serverProgressMs
-      serverIsNewer -> serverProgressMs
-      else -> sessionCurrentTimeMs
-    }
-    return resumeCandidateMs.coerceIn(0L, session.totalDurationMs)
-  }
-
-  private fun localProgressLastUpdate(
-    mediaTargetPair: MediaTarget,
-    session: PlaybackSession
-  ): Long {
-    val localItemId = (mediaTargetPair.libraryItem as? LocalLibraryItem)?.id
-      ?: session.localLibraryItem?.id
-      ?: return 0L
-    val localEpisodeId = session.localEpisodeId ?: mediaTargetPair.episode?.id
-    val progressId =
-      if (localEpisodeId.isNullOrEmpty()) localItemId else "$localItemId-$localEpisodeId"
-    return DeviceManager.dbManager.getLocalMediaProgress(progressId)?.lastUpdate ?: 0L
   }
 
   private data class MediaTarget(

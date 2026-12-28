@@ -1,6 +1,5 @@
 package com.audiobookshelf.app.player.media3
 
-import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
@@ -9,8 +8,7 @@ import com.audiobookshelf.app.R
 import kotlin.math.abs
 
 class Media3PlaybackSpeedButtonProvider(
-  private val cyclePlaybackSpeedCommand: SessionCommand,
-  private val displaySpeedKey: String
+  private val cyclePlaybackSpeedCommand: SessionCommand
 ) {
   private data class SpeedEntry(
     val speed: Float,
@@ -54,7 +52,6 @@ class Media3PlaybackSpeedButtonProvider(
     return CommandButton.Builder(entry.iconConstant)
       .setSessionCommand(cyclePlaybackSpeedCommand)
       .setDisplayName(label)
-      .setExtras(Bundle().apply { putFloat(displaySpeedKey, speed) })
       .setSlots(CommandButton.SLOT_OVERFLOW)
       .setCustomIconResId(entry.iconRes)
       .build()

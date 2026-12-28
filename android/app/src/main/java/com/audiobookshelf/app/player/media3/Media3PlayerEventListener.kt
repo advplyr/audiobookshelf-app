@@ -1,10 +1,12 @@
 package com.audiobookshelf.app.player.media3
 
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import com.audiobookshelf.app.media.MediaEventManager
 
 class Media3PlayerEventListener(
@@ -149,6 +151,9 @@ class Media3PlayerEventListener(
     host.debug {
       "onPositionDiscontinuity: changeReason=$changeReason, oldPos=${oldPosition.positionMs}, newPos=${newPosition.positionMs}"
     }
+    if (changeReason == Player.DISCONTINUITY_REASON_INTERNAL && lastIsCastState != true) {
+      saveOutgoingPosition(oldPosition)
+    }
     if (changeReason == Player.DISCONTINUITY_REASON_SEEK ||
       changeReason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
     ) {
@@ -166,6 +171,17 @@ class Media3PlayerEventListener(
         playerEventPipeline.emitSeekEvent(currentSession, null)
       }
     }
+  }
+
+  @OptIn(UnstableApi::class)
+  private fun saveOutgoingPosition(position: Player.PositionInfo) {
+    val session = host.currentSession() ?: return
+    if (position.mediaItem?.mediaId?.startsWith("${session.id}_") != true) return
+    session.currentTime = PlaybackPositionModel.bookAbsoluteMsFor(
+      session,
+      position.mediaItemIndex,
+      position.positionMs
+    ) / 1000.0
   }
 
   override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {

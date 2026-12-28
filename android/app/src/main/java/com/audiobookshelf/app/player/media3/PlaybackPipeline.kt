@@ -38,8 +38,8 @@ class PlaybackPipeline(private val context: Context) {
   fun initializePlayer(
     enableMp3IndexSeeking: Boolean,
     speechAttributes: AudioAttributes,
-    seekBackIncrementMs: Long,
-    seekForwardIncrementMs: Long,
+    jumpBackward: () -> Unit,
+    jumpForward: () -> Unit,
     onPlayerReady: (AbsPlayerWrapper) -> Unit,
     buildListener: () -> androidx.media3.common.Player.Listener,
   ): AbsPlayerWrapper {
@@ -89,8 +89,6 @@ class PlaybackPipeline(private val context: Context) {
       .setLoadControl(customLoadControl)
       .setAudioAttributes(speechAttributes, true)
       .setHandleAudioBecomingNoisy(true)
-      .setSeekBackIncrementMs(seekBackIncrementMs)
-      .setSeekForwardIncrementMs(seekForwardIncrementMs)
       .setDeviceVolumeControlEnabled(true)
       .build()
 
@@ -104,7 +102,8 @@ class PlaybackPipeline(private val context: Context) {
     }
 
     val listener = buildListener()
-    val wrapper = AbsPlayerWrapper(playerWithCast).apply { addListener(listener) }
+    val wrapper = AbsPlayerWrapper(playerWithCast, jumpBackward, jumpForward)
+      .apply { addListener(listener) }
     onPlayerReady(wrapper)
     return wrapper
   }
