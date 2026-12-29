@@ -1,6 +1,6 @@
 <template>
   <div class="inline-flex">
-    <input v-model="input" type="range" :min="min" :max="max" :step="step" :style="{ width: inputWidth }" />
+    <input v-model="input" type="range" :min="min" :max="max" :step="step" :style="{ width: inputWidth }" @change="$emit('change', $event.target.value)" />
 
     <p class="text-xs ml-2">{{ input }}%</p>
   </div>

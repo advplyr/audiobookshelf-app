@@ -111,6 +111,8 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
   lateinit var currentPlayer: Player
   var castPlayer: CastPlayer? = null
 
+  private val preventWordClippingProcessor = PreventWordClippingAudioProcessor()
+
   lateinit var sleepTimerManager: SleepTimerManager
   lateinit var mediaProgressSyncer: MediaProgressSyncer
 
@@ -396,8 +398,12 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
                     )
                     .build()
 
+    preventWordClippingProcessor.setSetting(deviceSettings.preventWordClippingLevel)
+    val renderersFactory = PreventWordClippingRenderersFactory(this, preventWordClippingProcessor)
+
     mPlayer =
             ExoPlayer.Builder(this)
+                    .setRenderersFactory(renderersFactory)
                     .setLoadControl(customLoadControl)
                     .setSeekBackIncrementMs(deviceSettings.jumpBackwardsTimeMs)
                     .setSeekForwardIncrementMs(deviceSettings.jumpForwardTimeMs)
@@ -1022,6 +1028,13 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
     // Refresh Android Auto actions
     mediaProgressSyncer.currentPlaybackSession?.let { setMediaSessionConnectorCustomActions(it) }
+  }
+
+  fun setPreventWordClipping(level: Int?) {
+    val safeLevel = clampPreventWordClippingLevel(level ?: PREVENT_WORD_CLIPPING_LEVEL_MIN)
+    val resetGain = !(::mPlayer.isInitialized && mPlayer.isPlaying)
+    Log.d(tag, "setPreventWordClipping: $safeLevel")
+    preventWordClippingProcessor.setSetting(safeLevel, resetGain)
   }
 
   fun closePlayback(calledOnError: Boolean? = false) {

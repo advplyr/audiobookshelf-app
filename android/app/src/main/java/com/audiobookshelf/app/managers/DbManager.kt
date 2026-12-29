@@ -23,8 +23,18 @@ class DbManager {
   }
 
   fun getDeviceData(): DeviceData {
-    return Paper.book("device").read("data")
-            ?: DeviceData(mutableListOf(), null, DeviceSettings.default(), null)
+    val deviceData =
+            Paper.book("device").read<DeviceData>("data")
+                    ?: DeviceData(mutableListOf(), null, DeviceSettings.default(), null)
+    val deviceSettings = deviceData.deviceSettings
+    if (deviceSettings != null) {
+      val normalizedSettings = deviceSettings.normalized()
+      if (normalizedSettings !== deviceSettings) {
+        deviceData.deviceSettings = normalizedSettings
+        saveDeviceData(deviceData)
+      }
+    }
+    return deviceData
   }
   fun saveDeviceData(deviceData: DeviceData) {
     Paper.book("device").write("data", deviceData)
