@@ -6,6 +6,9 @@ on:
     paths:
       - strings/** # Should only check if any strings changed
 
+permissions:
+  contents: read
+
 jobs:
   update_translations:
     runs-on: ubuntu-latest
