@@ -13,12 +13,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       - id: translator-credits
-        uses: audiobookshelf/get-translator-credits@v1.1.0
+        uses: audiobookshelf/get-translator-credits@8e522ed4142b3fa74818f8ffccc78028bc4060c3 # v1.1.0
 
       - name: Show translator credits
         run: |
