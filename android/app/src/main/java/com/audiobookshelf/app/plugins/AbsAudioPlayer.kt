@@ -78,6 +78,7 @@ class AbsAudioPlayer : Plugin() {
           val ret = JSObject()
           ret.put("value", sleepTimeRemaining)
           ret.put("isAuto", isAutoSleepTimer)
+          ret.put("isArmed", playerNotificationService.sleepTimerManager.getIsSleepTimerArmed())
           notifyListeners("onSleepTimerSet", ret)
         }
 

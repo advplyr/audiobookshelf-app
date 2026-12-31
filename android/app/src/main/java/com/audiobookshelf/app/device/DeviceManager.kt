@@ -89,6 +89,10 @@ object DeviceManager {
       deviceData.deviceSettings?.androidAutoBrowseSeriesSequenceOrder =
               AndroidAutoBrowseSeriesSequenceOrderSetting.ASC
     }
+    // Keep sleep timer armed, disabled by default
+    if (deviceData.deviceSettings?.keepSleepTimerArmed == null) {
+      deviceData.deviceSettings?.keepSleepTimerArmed = false
+    }
   }
 
   /**

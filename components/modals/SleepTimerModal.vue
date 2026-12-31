@@ -37,6 +37,9 @@
               <span class="font-normal block truncate text-lg text-center">{{ $strings.LabelCustomTime }}</span>
             </div>
           </li>
+          <li v-if="isArmed" class="p-4">
+            <ui-btn @click="cancelSleepTimer" class="w-full">{{ $strings.ButtonTurnOffSleepTimer }}</ui-btn>
+          </li>
         </ul>
         <div v-else class="p-4">
           <div class="flex my-2 justify-between">
@@ -61,7 +64,8 @@ export default {
     currentTime: Number,
     sleepTimerRunning: Boolean,
     currentEndOfChapterTime: Number,
-    isAuto: Boolean
+    isAuto: Boolean,
+    isArmed: Boolean
   },
   data() {
     return {

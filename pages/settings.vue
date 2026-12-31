@@ -72,6 +72,13 @@
     <template v-if="!isiOS">
       <p class="uppercase text-xs font-semibold text-fg-muted mb-2 mt-10">{{ $strings.HeaderSleepTimerSettings }}</p>
       <div class="flex items-center py-3">
+        <div class="w-10 flex justify-center" @click="toggleKeepSleepTimerArmed">
+          <ui-toggle-switch v-model="settings.keepSleepTimerArmed" @input="saveSettings" />
+        </div>
+        <p class="pl-4">{{ $strings.LabelKeepSleepTimerArmed }}</p>
+        <span class="material-symbols text-xl ml-2" @click.stop="showInfo('keepSleepTimerArmed')">info</span>
+      </div>
+      <div class="flex items-center py-3">
         <div class="w-10 flex justify-center" @click="toggleDisableShakeToResetSleepTimer">
           <ui-toggle-switch v-model="settings.disableShakeToResetSleepTimer" @input="saveSettings" />
         </div>
@@ -223,11 +230,16 @@ export default {
         downloadUsingCellular: 'ALWAYS',
         streamingUsingCellular: 'ALWAYS',
         androidAutoBrowseLimitForGrouping: 100,
-        androidAutoBrowseSeriesSequenceOrder: 'ASC'
+        androidAutoBrowseSeriesSequenceOrder: 'ASC',
+        keepSleepTimerArmed: false
       },
       theme: 'dark',
       lockCurrentOrientation: false,
       settingInfo: {
+        keepSleepTimerArmed: {
+          name: this.$strings.LabelKeepSleepTimerArmed,
+          message: this.$strings.LabelKeepSleepTimerArmedHelp
+        },
         disableShakeToResetSleepTimer: {
           name: this.$strings.LabelDisableShakeToReset,
           message: this.$strings.LabelDisableShakeToResetHelp
@@ -599,6 +611,10 @@ export default {
       this.settings.enableSleepTimerAlmostDoneChime = !this.settings.enableSleepTimerAlmostDoneChime
       this.saveSettings()
     },
+    toggleKeepSleepTimerArmed() {
+      this.settings.keepSleepTimerArmed = !this.settings.keepSleepTimerArmed
+      this.saveSettings()
+    },
     toggleDisableAutoRewind() {
       this.settings.disableAutoRewind = !this.settings.disableAutoRewind
       this.saveSettings()
@@ -671,6 +687,7 @@ export default {
 
       this.settings.androidAutoBrowseLimitForGrouping = deviceSettings.androidAutoBrowseLimitForGrouping
       this.settings.androidAutoBrowseSeriesSequenceOrder = deviceSettings.androidAutoBrowseSeriesSequenceOrder || 'ASC'
+      this.settings.keepSleepTimerArmed = !!deviceSettings.keepSleepTimerArmed
     },
     async init() {
       this.loading = true
