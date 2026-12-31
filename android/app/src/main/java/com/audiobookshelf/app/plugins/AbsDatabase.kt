@@ -321,33 +321,14 @@ class AbsDatabase : Plugin() {
     val localLibraryItemId = call.getString("localLibraryItemId", "").toString()
     var localEpisodeId:String? = call.getString("localEpisodeId", "").toString()
     if (localEpisodeId.isNullOrEmpty()) localEpisodeId = null
-    var localMediaProgressId = call.getString("localMediaProgressId") ?: ""
+    val localMediaProgressId = call.getString("localMediaProgressId") ?: ""
 
     val mediaProgress =  jacksonMapper.readValue<MediaProgress>(serverMediaProgress)
 
     if (localMediaProgressId == "") {
       val localLibraryItem = DeviceManager.dbManager.getLocalLibraryItem(localLibraryItemId)
       if (localLibraryItem != null) {
-        localMediaProgressId = if (localEpisodeId.isNullOrEmpty()) localLibraryItemId else "$localLibraryItemId-$localEpisodeId"
-
-        val localMediaProgress = LocalMediaProgress(
-          id = localMediaProgressId,
-          localLibraryItemId = localLibraryItemId,
-          localEpisodeId = localEpisodeId,
-          duration = mediaProgress.duration,
-          progress = mediaProgress.progress,
-          currentTime = mediaProgress.currentTime,
-          isFinished = mediaProgress.isFinished,
-          ebookLocation = mediaProgress.ebookLocation,
-          ebookProgress = mediaProgress.ebookProgress,
-          lastUpdate = mediaProgress.lastUpdate,
-          startedAt = mediaProgress.startedAt,
-          finishedAt = mediaProgress.finishedAt,
-          serverConnectionConfigId = localLibraryItem.serverConnectionConfigId,
-          serverAddress = localLibraryItem.serverAddress,
-          serverUserId = localLibraryItem.serverUserId,
-          libraryItemId = localLibraryItem.libraryItemId,
-          episodeId = mediaProgress.episodeId)
+        val localMediaProgress = localLibraryItem.createLocalMediaProgress(mediaProgress, localEpisodeId)
 
         Log.d(tag, "syncServerMediaProgressWithLocalMediaProgress: Saving new local media progress $localMediaProgress")
         DeviceManager.dbManager.saveLocalMediaProgress(localMediaProgress)

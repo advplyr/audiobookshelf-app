@@ -529,6 +529,22 @@ class ApiClient {
         }
     }
     
+    // Downloaded items start from local media progress, so without it they would start from the beginning
+    // and then overwrite the server progress
+    private static func createMissingLocalMediaProgress(localLibraryItems: [LocalLibraryItem], mediaProgress: MediaProgress) throws {
+        guard let localLibraryItem = localLibraryItems.first(where: { $0.libraryItemId == mediaProgress.libraryItemId }) else { return }
+        
+        let episode = localLibraryItem.getPodcastEpisode(episodeId: mediaProgress.episodeId)
+        if (localLibraryItem.isPodcast && episode == nil) { return }
+        
+        let localMediaProgress = LocalMediaProgress(localLibraryItem: localLibraryItem, episode: episode, progress: mediaProgress)
+        // Playback may have started and saved local media progress while waiting on the server
+        if (Database.shared.getLocalMediaProgress(localMediaProgressId: localMediaProgress.id) != nil) { return }
+        
+        AbsLogger.info(message: "syncLocalSessionsWithServer: Creating local media progress \(localMediaProgress.id) from server media progress (currentTime=\(mediaProgress.currentTime))")
+        try localMediaProgress.save()
+    }
+    
     public static func syncLocalSessionsWithServer(isFirstSync: Bool) async {
         do {
             // Sync server progress with local media progress
@@ -537,7 +553,12 @@ class ApiClient {
             }.map { $0.freeze() }
             AbsLogger.info(message: "syncLocalSessionsWithServer: Found \(localMediaProgressList.count) local media progress for server")
             
-            if (localMediaProgressList.isEmpty) {
+            // Downloaded items for this server. These have no local media progress until they are played on this device
+            let localLibraryItems = Database.shared.getLocalLibraryItems().filter {
+                $0.serverConnectionConfigId == Store.serverConfig?.id
+            }.map { $0.freeze() }
+            
+            if (localMediaProgressList.isEmpty && localLibraryItems.isEmpty) {
                 AbsLogger.info(message: "syncLocalSessionsWithServer: No local progress to sync")
             } else {
                 let currentUser = await ApiClient.getCurrentUser()
@@ -560,6 +581,8 @@ class ApiClient {
                         }
                     } else if (localMediaProgress != nil) {
                         AbsLogger.info(message: "syncLocalSessionsWithServer: Local progress for \(localMediaProgress!.id) is more recent then server progress")
+                    } else {
+                        try createMissingLocalMediaProgress(localLibraryItems: localLibraryItems, mediaProgress: mediaProgress)
                     }
                 }
             }

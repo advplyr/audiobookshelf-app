@@ -25,6 +25,7 @@ export default {
       hasMounted: false,
       disconnectTime: 0,
       socketDisconnectedTime: 0,
+      syncLocalSessionsTimeout: null,
       timeLostFocus: 0,
       currentLang: null
     }
@@ -46,9 +47,7 @@ export default {
             var timeSinceDisconnect = Date.now() - this.disconnectTime
             if (timeSinceDisconnect > 5000) {
               console.log('[default] Time since disconnect was', timeSinceDisconnect, 'sync with server')
-              setTimeout(() => {
-                this.syncLocalSessions(false)
-              }, 4000)
+              this.scheduleSyncLocalSessions()
             }
           }
         } else {
@@ -72,6 +71,11 @@ export default {
             this.$eventBus.$emit('socket-reconnected')
           } else {
             console.log('[default] socket reconnected after ' + timeSinceDisconnect + 'ms')
+          }
+
+          if (timeSinceDisconnect > 30000) {
+            // Downloaded items play from local media progress so it needs to be updated even if they are not open in the player
+            this.scheduleSyncLocalSessions()
           }
         } else {
           console.log('[default] socket disconnected')
@@ -235,6 +239,16 @@ export default {
       this.$eventBus.$emit('library-changed')
       this.inittingLibraries = false
     },
+    /**
+     * Network and socket usually reconnect together, so wait and only sync once.
+     * The delay also keeps this from refreshing an expired token at the same time as requests made on reconnect.
+     */
+    scheduleSyncLocalSessions() {
+      clearTimeout(this.syncLocalSessionsTimeout)
+      this.syncLocalSessionsTimeout = setTimeout(() => {
+        this.syncLocalSessions(false)
+      }, 4000)
+    },
     async syncLocalSessions(isFirstSync) {
       if (!this.user) {
         console.log('[default] No need to sync local sessions - not connected to server')
@@ -385,6 +399,7 @@ export default {
     }
   },
   beforeDestroy() {
+    clearTimeout(this.syncLocalSessionsTimeout)
     this.$eventBus.$off('change-lang', this.changeLanguage)
     document.removeEventListener('visibilitychange', this.visibilityChanged)
     this.$socket.off('user_updated', this.userUpdated)

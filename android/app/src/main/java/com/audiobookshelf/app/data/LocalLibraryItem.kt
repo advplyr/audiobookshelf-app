@@ -131,6 +131,29 @@ class LocalLibraryItem(
     return PlaybackSession(sessionId,serverUserId,libraryItemId,episode?.serverEpisodeId, mediaType, mediaMetadata, deviceInfo,chapters ?: mutableListOf(), displayTitle, authorName,null,duration,PLAYMETHOD_LOCAL,dateNow,0L,0L, audioTracks,currentTime,null,this,localEpisodeId,serverConnectionConfigId, serverAddress, "exo-player")
   }
 
+  // Create local media progress from server progress when this item (or episode) has not been played on the device yet
+  @JsonIgnore
+  fun createLocalMediaProgress(serverMediaProgress:MediaProgress, localEpisodeId:String?):LocalMediaProgress {
+    return LocalMediaProgress(
+      id = if (localEpisodeId.isNullOrEmpty()) id else "$id-$localEpisodeId",
+      localLibraryItemId = id,
+      localEpisodeId = localEpisodeId,
+      duration = serverMediaProgress.duration,
+      progress = serverMediaProgress.progress,
+      currentTime = serverMediaProgress.currentTime,
+      isFinished = serverMediaProgress.isFinished,
+      ebookLocation = serverMediaProgress.ebookLocation,
+      ebookProgress = serverMediaProgress.ebookProgress,
+      lastUpdate = serverMediaProgress.lastUpdate,
+      startedAt = serverMediaProgress.startedAt,
+      finishedAt = serverMediaProgress.finishedAt,
+      serverConnectionConfigId = serverConnectionConfigId,
+      serverAddress = serverAddress,
+      serverUserId = serverUserId,
+      libraryItemId = libraryItemId,
+      episodeId = serverMediaProgress.episodeId)
+  }
+
   @JsonIgnore
   fun removeLocalFile(localFileId:String) {
     localFiles.removeIf { it.id == localFileId }
