@@ -202,6 +202,8 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     DeviceManager.widgetUpdater?.onPlayerChanged(this)
 
     playerNotificationManager.setPlayer(null)
+    // No pause event is sent here
+    PlayerListener.lazyIsPlaying = false
     mPlayer.release()
     castPlayer?.release()
     mediaSession.release()
@@ -1065,6 +1067,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     clientEventEmitter?.onPlaybackClosed()
 
     PlayerListener.lastPauseTime = 0
+    PlayerListener.lazyIsPlaying = false
     isClosed = true
     DeviceManager.widgetUpdater?.onPlayerClosed()
     stopForeground(Service.STOP_FOREGROUND_REMOVE)
