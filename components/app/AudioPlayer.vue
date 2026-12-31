@@ -493,7 +493,7 @@ export default {
 
       // If 4 seconds or less into current chapter, then go to previous
       if (this.currentTime - this.currentChapter.start <= 4) {
-        const currChapterIndex = this.chapters.findIndex((ch) => Number(ch.start) <= this.currentTime && Number(ch.end) >= this.currentTime)
+        const currChapterIndex = this.chapters.indexOf(this.currentChapter)
         if (currChapterIndex > 0) {
           const prevChapter = this.chapters[currChapterIndex - 1]
           this.seek(prevChapter.start)
