@@ -60,7 +60,9 @@ class LocalMediaProgress(
     currentTime = playbackSession.currentTime
     progress = playbackSession.progress
     lastUpdate = playbackSession.updatedAt
-    isFinished = playbackSession.progress >= 0.99
+    // Same as the server default (markAsFinishedTimeRemaining)
+    val totalDuration = playbackSession.getTotalDuration()
+    isFinished = totalDuration > 0 && totalDuration - playbackSession.currentTime < 10.0
     finishedAt = if (isFinished) lastUpdate else null
   }
 
