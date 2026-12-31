@@ -106,12 +106,14 @@ dependencies {
     implementation project(':exoplayer-extension-mediasession')
     implementation project(':exoplayer-extension-cast')
     implementation project(':exoplayer-hls')
+    implementation project(':exoplayer-extension-okhttp')
   } else {
     implementation "com.google.android.exoplayer:exoplayer-core:$exoplayer_version"
     implementation "com.google.android.exoplayer:exoplayer-ui:$exoplayer_version"
     implementation "com.google.android.exoplayer:extension-mediasession:$exoplayer_version"
     implementation "com.google.android.exoplayer:extension-cast:$exoplayer_version"
     implementation "com.google.android.exoplayer:exoplayer-hls:$exoplayer_version"
+    implementation "com.google.android.exoplayer:extension-okhttp:$exoplayer_version"
   }
 
   // Glide for images

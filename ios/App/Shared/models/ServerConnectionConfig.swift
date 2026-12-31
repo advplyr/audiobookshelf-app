@@ -17,6 +17,13 @@ class ServerConnectionConfig: Object {
     @Persisted var userId: String = ""
     @Persisted var username: String = ""
     @Persisted var token: String = ""
+    // Stored as JSON, see CustomHeaders
+    @Persisted var customHeadersJson: String = ""
+
+    var customHeaders: [String: String] {
+        get { CustomHeaders.decode(customHeadersJson) }
+        set { customHeadersJson = CustomHeaders.encode(newValue) }
+    }
 }
 
 class ServerConnectionConfigActiveIndex: Object {
@@ -34,5 +41,6 @@ func convertServerConnectionConfigToJSON(config: ServerConnectionConfig) -> Dict
         "userId": config.userId,
         "username": config.username,
         "token": config.token,
+        "customHeaders": config.customHeaders,
     ]
 }

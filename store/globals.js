@@ -37,8 +37,8 @@ export const getters = {
       // Absolute URL covers (should no longer be used)
       if (media.coverPath.startsWith('http:') || media.coverPath.startsWith('https:')) return media.coverPath
 
-      const serverAddress = rootGetters['user/getServerAddress']
-      if (!serverAddress) return placeholder
+      const mediaAddress = rootGetters['user/getServerMediaAddress']
+      if (!mediaAddress) return placeholder
 
       const lastUpdate = libraryItem.updatedAt || Date.now()
 
@@ -47,7 +47,7 @@ export const getters = {
         // return `http://localhost:3333/api/items/${libraryItem.id}/cover?ts=${lastUpdate}`
       }
 
-      const url = new URL(`${serverAddress}/api/items/${libraryItem.id}/cover`)
+      const url = new URL(`${mediaAddress}/api/items/${libraryItem.id}/cover`)
       const urlQuery = new URLSearchParams()
       urlQuery.append('ts', lastUpdate)
       if (raw) urlQuery.append('raw', '1')
@@ -61,10 +61,10 @@ export const getters = {
     (libraryItemId, placeholder = null) => {
       if (!placeholder) placeholder = `${rootState.routerBasePath}/book_placeholder.jpg`
       if (!libraryItemId) return placeholder
-      const serverAddress = rootGetters['user/getServerAddress']
-      if (!serverAddress) return placeholder
+      const mediaAddress = rootGetters['user/getServerMediaAddress']
+      if (!mediaAddress) return placeholder
 
-      const url = new URL(`${serverAddress}/api/items/${libraryItemId}/cover`)
+      const url = new URL(`${mediaAddress}/api/items/${libraryItemId}/cover`)
       if (rootGetters.getDoesServerImagesRequireToken) {
         return `${url}?token=${rootGetters['user/getToken']}`
       }

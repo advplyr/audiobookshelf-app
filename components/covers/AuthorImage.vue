@@ -51,20 +51,20 @@ export default {
     updatedAt() {
       return this._author.updatedAt
     },
-    serverAddress() {
-      return this.$store.getters['user/getServerAddress']
+    mediaAddress() {
+      return this.$store.getters['user/getServerMediaAddress']
     },
     imgSrc() {
-      if (!this.imagePath || !this.serverAddress) return null
+      if (!this.imagePath || !this.mediaAddress) return null
       const urlQuery = new URLSearchParams({ ts: this.updatedAt })
       if (this.$store.getters.getDoesServerImagesRequireToken) {
         urlQuery.append('token', this.$store.getters['user/getToken'])
       }
-      if (process.env.NODE_ENV !== 'production' && this.serverAddress.startsWith('http://192.168')) {
+      if (process.env.NODE_ENV !== 'production' && this.mediaAddress.startsWith('http://192.168')) {
         // Testing
         return `http://localhost:3333/api/authors/${this.authorId}/image?${urlQuery.toString()}`
       }
-      return `${this.serverAddress}/api/authors/${this.authorId}/image?${urlQuery.toString()}`
+      return `${this.mediaAddress}/api/authors/${this.authorId}/image?${urlQuery.toString()}`
     }
   },
   methods: {

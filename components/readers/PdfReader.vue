@@ -27,6 +27,7 @@
 
 <script>
 import pdf from '@teckel/vue-pdf'
+import { isIosMediaProxyUrl } from '@/utils/customHeaders'
 
 export default {
   components: {
@@ -112,8 +113,8 @@ export default {
       return this.$store.getters['getIsPlayerOpen']
     },
     ebookUrl() {
-      const serverAddress = this.$store.getters['user/getServerAddress']
-      return this.isLocal ? this.url : `${serverAddress}${this.url}`
+      const mediaAddress = this.$store.getters['user/getServerMediaAddress']
+      return this.isLocal ? this.url : `${mediaAddress}${this.url}`
     }
   },
   methods: {
@@ -207,9 +208,7 @@ export default {
       // Force Vue to re-render the PDF component by creating a new object
       this.pdfDocInitParams = {
         url: this.ebookUrl,
-        httpHeaders: {
-          Authorization: `Bearer ${newAccessToken}`
-        }
+        httpHeaders: this.pdfHttpHeaders(newAccessToken)
       }
       this.isRefreshing = false
     },
@@ -225,12 +224,15 @@ export default {
       this.windowWidth = window.innerWidth
       this.windowHeight = window.innerHeight
     },
+    pdfHttpHeaders(token) {
+      // The iOS media proxy adds the token
+      if (isIosMediaProxyUrl(this.ebookUrl)) return {}
+      return { Authorization: `Bearer ${token}` }
+    },
     init() {
       this.pdfDocInitParams = {
         url: this.ebookUrl,
-        httpHeaders: {
-          Authorization: `Bearer ${this.userToken}`
-        }
+        httpHeaders: this.pdfHttpHeaders(this.userToken)
       }
     }
   },

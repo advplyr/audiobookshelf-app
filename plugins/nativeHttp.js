@@ -1,4 +1,5 @@
 import { CapacitorHttp } from '@capacitor/core'
+import { getRequestHeaders, mergeHeaders, shouldDisableRedirects } from '@/utils/customHeaders'
 
 export default function ({ store, $db, $socket }, inject) {
   const nativeHttp = {
@@ -29,11 +30,13 @@ export default function ({ store, $db, $socket }, inject) {
       }
       console.log(`[nativeHttp] Making ${method} request to ${url}`)
 
+      const disableRedirects = shouldDisableRedirects(serverConnectionConfig?.customHeaders)
       return CapacitorHttp.request({
         method,
         url,
         data,
-        headers,
+        headers: getRequestHeaders(serverConnectionConfig, url, headers),
+        disableRedirects,
         ...options
       }).then((res) => {
         if (res.status === 401) {
@@ -41,7 +44,7 @@ export default function ({ store, $db, $socket }, inject) {
           // Handle refresh token automatically
           return this.handleTokenRefresh(method, url, data, headers, options, serverConnectionConfig)
         }
-        if (res.status >= 400) {
+        if (res.status >= 400 || (disableRedirects && res.status >= 300 && res.status < 400)) {
           console.error(`[nativeHttp] ${res.status} status for url "${url}"`)
           const message = typeof res.data === 'string' ? res.data : `HTTP ${res.status}`
           throw new Error(message)
@@ -77,7 +80,7 @@ export default function ({ store, $db, $socket }, inject) {
         }
 
         // Attempt to refresh the token
-        const newTokens = await this.refreshAccessToken(refreshToken, serverConnectionConfig.address)
+        const newTokens = await this.refreshAccessToken(refreshToken, serverConnectionConfig.address, serverConnectionConfig.customHeaders)
         if (!newTokens?.accessToken) {
           console.error('[nativeHttp] Failed to refresh access token')
           throw new Error('Failed to refresh access token')
@@ -88,18 +91,20 @@ export default function ({ store, $db, $socket }, inject) {
 
         // Retry the original request with the new token
         console.log('[nativeHttp] Retrying original request with new token...')
+        const disableRedirects = shouldDisableRedirects(serverConnectionConfig?.customHeaders)
         const retryResponse = await CapacitorHttp.request({
           method,
           url,
           data,
-          headers: {
+          headers: getRequestHeaders(serverConnectionConfig, url, {
             ...headers,
             Authorization: `Bearer ${newTokens.accessToken}`
-          },
+          }),
+          disableRedirects,
           ...options
         })
 
-        if (retryResponse.status >= 400) {
+        if (retryResponse.status >= 400 || (disableRedirects && retryResponse.status >= 300 && retryResponse.status < 400)) {
           console.error(`[nativeHttp] Retry request failed with status ${retryResponse.status}`)
           const message = typeof retryResponse.data === 'string' ? retryResponse.data : `HTTP ${retryResponse.status}`
           throw new Error(message)
@@ -119,9 +124,10 @@ export default function ({ store, $db, $socket }, inject) {
      * Refreshes the access token using the refresh token
      * @param {string} refreshToken - The refresh token
      * @param {string} serverAddress - The server address
+     * @param {Object} [customHeaders] - The server's custom headers
      * @returns {Promise<Object|null>} - Promise that resolves with new tokens or null
      */
-    async refreshAccessToken(refreshToken, serverAddress) {
+    async refreshAccessToken(refreshToken, serverAddress, customHeaders) {
       try {
         if (!serverAddress) {
           throw new Error('No server address available')
@@ -131,10 +137,11 @@ export default function ({ store, $db, $socket }, inject) {
 
         const response = await CapacitorHttp.post({
           url: `${serverAddress}/auth/refresh`,
-          headers: {
+          headers: mergeHeaders(customHeaders, {
             'Content-Type': 'application/json',
             'x-refresh-token': refreshToken
-          },
+          }),
+          disableRedirects: shouldDisableRedirects(customHeaders),
           data: {}
         })
 

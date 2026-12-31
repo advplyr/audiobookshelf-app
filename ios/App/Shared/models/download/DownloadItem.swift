@@ -85,7 +85,8 @@ extension DownloadItem {
     }
     
     func didDownloadSuccessfully() -> Bool {
-        self.downloadItemParts.allSatisfy({ $0.failed == false })
+        // A missing cover leaves the rest of the item usable
+        self.downloadItemParts.allSatisfy({ $0.failed == false || $0.filename == "cover.jpg" })
     }
     
     func delete() throws {

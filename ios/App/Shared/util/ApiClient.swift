@@ -10,13 +10,31 @@ import Alamofire
 
 class ApiClient {
     private static let secureStorage = SecureStorage()
-    
+
+    // Adds custom headers to server requests and drops them when a redirect leaves the server
+    private static let session = Session(
+        interceptor: CustomHeadersInterceptor(),
+        redirectHandler: Redirector(behavior: .modify { task, request, _ in
+            CustomHeaders.redirected(request, from: task.originalRequest)
+        })
+    )
+
     public static func getData(from url: URL, completion: @escaping (UIImage?) -> Void) {
-        URLSession.shared.dataTask(with: url, completionHandler: {(data, response, error) in
-            if let data = data {
-                completion(UIImage(data:data))
+        if CustomHeaders.forUrl(url).isEmpty {
+            URLSession.shared.dataTask(with: url, completionHandler: {(data, response, error) in
+                if let data = data {
+                    completion(UIImage(data:data))
+                }
+            }).resume()
+            return
+        }
+
+        // Alamofire returns on the main queue by default; keep image decoding off it
+        session.request(url).responseData(queue: .global()) { response in
+            if let data = response.data {
+                completion(UIImage(data: data))
             }
-        }).resume()
+        }
     }
     
     public static func postResource<T: Decodable>(endpoint: String, parameters: [String: Any], decodable: T.Type = T.self, callback: ((_ param: T) -> Void)?) {
@@ -29,7 +47,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoding: JSONEncoding.default, headers: headers).responseDecodable(of: decodable) { response in
+        session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoding: JSONEncoding.default, headers: headers).responseDecodable(of: decodable) { response in
             switch response.result {
             case .success(let obj):
                 callback?(obj)
@@ -50,7 +68,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers).responseDecodable(of: decodable) { response in
+        session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers).responseDecodable(of: decodable) { response in
             switch response.result {
             case .success(let obj):
                 callback?(obj)
@@ -80,7 +98,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers).response { response in
+        session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers).response { response in
             switch response.result {
             case .success(_):
                 callback?(true)
@@ -104,7 +122,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .patch, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers).response { response in
+        session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .patch, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers).response { response in
             switch response.result {
             case .success(_):
                 callback?(true)
@@ -135,7 +153,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .get, encoding: JSONEncoding.default, headers: headers).responseDecodable(of: decodable) { response in
+        session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .get, encoding: JSONEncoding.default, headers: headers).responseDecodable(of: decodable) { response in
             switch response.result {
                 case .success(let obj):
                     callback?(obj)
@@ -182,7 +200,7 @@ class ApiClient {
             "Content-Type": "application/json"
         ]
         
-        let refreshRequest = AF.request("\(serverConfig.address)/auth/refresh", method: .post, headers: refreshHeaders)
+        let refreshRequest = session.request("\(serverConfig.address)/auth/refresh", method: .post, headers: refreshHeaders)
             .validate(statusCode: 200..<300)
         
         refreshRequest.responseDecodable(of: RefreshResponse.self) { response in
@@ -254,20 +272,20 @@ class ApiClient {
         
         switch method {
         case .get:
-            retryRequest = AF.request("\(serverConfig.address)/\(endpoint)", method: .get, headers: headers)
+            retryRequest = session.request("\(serverConfig.address)/\(endpoint)", method: .get, headers: headers)
         case .post:
             if let parameters = parameters as? [String: Any] {
-                retryRequest = AF.request("\(serverConfig.address)/\(endpoint)", method: .post, parameters: parameters, encoding: JSONEncoding.default, headers: headers)
+                retryRequest = session.request("\(serverConfig.address)/\(endpoint)", method: .post, parameters: parameters, encoding: JSONEncoding.default, headers: headers)
             } else if let encodableParams = parameters as? Encodable {
-                retryRequest = AF.request("\(serverConfig.address)/\(endpoint)", method: .post, parameters: encodableParams, encoder: JSONParameterEncoder.default, headers: headers)
+                retryRequest = session.request("\(serverConfig.address)/\(endpoint)", method: .post, parameters: encodableParams, encoder: JSONParameterEncoder.default, headers: headers)
             } else {
-                retryRequest = AF.request("\(serverConfig.address)/\(endpoint)", method: .post, headers: headers)
+                retryRequest = session.request("\(serverConfig.address)/\(endpoint)", method: .post, headers: headers)
             }
         case .patch:
             if let encodableParams = parameters as? Encodable {
-                retryRequest = AF.request("\(serverConfig.address)/\(endpoint)", method: .patch, parameters: encodableParams, encoder: JSONParameterEncoder.default, headers: headers)
+                retryRequest = session.request("\(serverConfig.address)/\(endpoint)", method: .patch, parameters: encodableParams, encoder: JSONParameterEncoder.default, headers: headers)
             } else {
-                retryRequest = AF.request("\(serverConfig.address)/\(endpoint)", method: .patch, headers: headers)
+                retryRequest = session.request("\(serverConfig.address)/\(endpoint)", method: .patch, headers: headers)
             }
         default:
             AbsLogger.error(message: "retryOriginalRequest: Unsupported method \(method)")
@@ -339,7 +357,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        let request = AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .get, headers: headers)
+        let request = session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .get, headers: headers)
         
         request.responseDecodable(of: decodable) { response in
             if let statusCode = response.response?.statusCode, statusCode == 401 {
@@ -369,7 +387,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        let request = AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers)
+        let request = session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers)
         
         request.responseDecodable(of: decodable) { response in
             if let statusCode = response.response?.statusCode, statusCode == 401 {
@@ -402,7 +420,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        let request = AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers)
+        let request = session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .post, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers)
         
         request.response { response in
             if let statusCode = response.response?.statusCode, statusCode == 401 {
@@ -434,7 +452,7 @@ class ApiClient {
             "Authorization": "Bearer \(Store.serverConfig!.token)"
         ]
         
-        let request = AF.request("\(Store.serverConfig!.address)/\(endpoint)", method: .patch, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers)
+        let request = session.request("\(Store.serverConfig!.address)/\(endpoint)", method: .patch, parameters: parameters, encoder: JSONParameterEncoder.default, headers: headers)
         
         request.response { response in
             if let statusCode = response.response?.statusCode, statusCode == 401 {
@@ -630,7 +648,7 @@ class ApiClient {
     
     public static func pingServer() async -> Bool {
         var status = true
-        AF.request("\(Store.serverConfig!.address)/ping", method: .get).responseDecodable(of: PingResponsePayload.self) { response in
+        session.request("\(Store.serverConfig!.address)/ping", method: .get).responseDecodable(of: PingResponsePayload.self) { response in
             switch response.result {
                 case .success:
                     status = true
@@ -744,4 +762,12 @@ struct DeviceInfo: Encodable {
     let manufacturer: String
     let model: String?
     let clientVersion: String?
+}
+
+private final class CustomHeadersInterceptor: RequestInterceptor {
+    func adapt(_ urlRequest: URLRequest, for session: Session, completion: @escaping (Result<URLRequest, Error>) -> Void) {
+        var request = urlRequest
+        CustomHeaders.apply(to: &request)
+        completion(.success(request))
+    }
 }

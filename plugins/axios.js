@@ -1,3 +1,5 @@
+import { isIosMediaProxyUrl } from '@/utils/customHeaders'
+
 export default function ({ $axios, store, $db }) {
   // Track if we're currently refreshing to prevent multiple refresh attempts
   let isRefreshing = false
@@ -45,6 +47,11 @@ export default function ({ $axios, store, $db }) {
       return
     }
 
+    // The native media proxy adds the token and custom headers
+    if (isIosMediaProxyUrl(config.url)) {
+      return
+    }
+
     const bearerToken = store.getters['user/getToken']
     if (bearerToken) {
       config.headers.common['Authorization'] = `Bearer ${bearerToken}`
@@ -52,7 +59,8 @@ export default function ({ $axios, store, $db }) {
       console.warn('[Axios] No Bearer Token for request')
     }
 
-    const serverUrl = store.getters['user/getServerAddress']
+    // GET requests can be media loaded by the WebView
+    const serverUrl = (config.method || 'get').toLowerCase() === 'get' ? store.getters['user/getServerMediaAddress'] : store.getters['user/getServerAddress']
     if (serverUrl) {
       config.url = `${serverUrl}${config.url}`
     }
@@ -83,7 +91,9 @@ export default function ({ $axios, store, $db }) {
             if (!originalRequest.headers) {
               originalRequest.headers = {}
             }
-            originalRequest.headers['Authorization'] = `Bearer ${token}`
+            if (!isIosMediaProxyUrl(originalRequest.url)) {
+              originalRequest.headers['Authorization'] = `Bearer ${token}`
+            }
             return $axios(originalRequest)
           })
           .catch((err) => {
@@ -107,7 +117,9 @@ export default function ({ $axios, store, $db }) {
         if (!originalRequest.headers) {
           originalRequest.headers = {}
         }
-        originalRequest.headers['Authorization'] = `Bearer ${newAccessToken}`
+        if (!isIosMediaProxyUrl(originalRequest.url)) {
+          originalRequest.headers['Authorization'] = `Bearer ${newAccessToken}`
+        }
 
         // Process any queued requests
         processQueue(null, newAccessToken)
