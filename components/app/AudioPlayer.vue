@@ -22,7 +22,7 @@
       </div>
 
       <!-- Playback method indicator (Direct/Local/Transcode) -->
-      <p class="top-4 absolute left-0 right-0 mx-auto text-center uppercase tracking-widest text-opacity-75 z-50" :class="{ 'text-black text-opacity-75': coverBgIsLight && theme !== 'black' }" style="font-size: 10px">{{ isDirectPlayMethod ? $strings.LabelPlaybackDirect : isLocalPlayMethod ? $strings.LabelPlaybackLocal : $strings.LabelPlaybackTranscode }}</p>
+      <p class="top-4 absolute left-0 right-0 mx-auto text-center uppercase tracking-widest text-opacity-75 z-50 pointer-events-none" :class="{ 'text-black text-opacity-75': coverBgIsLight && theme !== 'black' }" style="font-size: 10px">{{ isDirectPlayMethod ? $strings.LabelPlaybackDirect : isLocalPlayMethod ? $strings.LabelPlaybackLocal : $strings.LabelPlaybackTranscode }}<span v-if="cacheStatusLabel" class="block normal-case tracking-normal mt-1">{{ cacheStatusLabel }}</span></p>
     </div>
 
     <!-- Overall book progress bar -->
@@ -159,6 +159,7 @@ export default {
       currentPlaybackRate: 1,
       currentTime: 0,
       bufferedTime: 0,
+      cacheStatus: null,
       playInterval: null,
       trackWidth: 0,
       isPlaying: false,
@@ -203,6 +204,16 @@ export default {
     }
   },
   computed: {
+    cacheStatusLabel() {
+      if (this.$platform !== 'android' || !this.isDirectPlayMethod || this.isCasting || !this.cacheStatus) return ''
+      const offline = !this.cacheStatus.networkAvailable || !this.$store.state.networkConnected
+      const seconds = this.cacheStatus.cachedAheadSeconds == null ? null : this.cacheStatus.cachedAheadSeconds / this.currentPlaybackRate
+      let label
+      if (seconds == null) label = offline ? this.$strings.LabelStreamingCacheDurationUnknown : this.$strings.LabelStreamingCacheFilling
+      else if (seconds < 60) label = offline ? this.$strings.LabelStreamingCacheUnderMinute : this.$strings.LabelStreamingCacheFilling
+      else label = this.$getString('LabelStreamingCacheAhead', [this.$formatNumber(Math.floor(seconds / 60))])
+      return offline ? this.$getString('LabelStreamingCacheOffline', [label]) : label
+    },
     theme() {
       return document.documentElement.dataset.theme || 'dark'
     },
@@ -687,6 +698,7 @@ export default {
         var data = await AbsAudioPlayer.getCurrentTime()
         this.currentTime = Number(data.value.toFixed(2))
         this.bufferedTime = Number(data.bufferedTime.toFixed(2))
+        this.cacheStatus = data.cacheStatus || null
         this.timeupdate()
       }, 1000)
     },
@@ -860,6 +872,7 @@ export default {
     },
     onMetadata(data) {
       console.log('onMetadata', JSON.stringify(data))
+      this.cacheStatus = data.cacheStatus || null
       this.totalDuration = Number(data.duration.toFixed(2))
       this.currentTime = Number(data.currentTime.toFixed(2))
 
@@ -880,6 +893,7 @@ export default {
     // When a playback session is started the native android/ios will send the session
     onPlaybackSession(playbackSession) {
       console.log('onPlaybackSession received', JSON.stringify(playbackSession))
+      this.cacheStatus = null
       this.playbackSession = playbackSession
 
       this.isEnded = false

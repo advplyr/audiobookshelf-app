@@ -60,6 +60,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 const val SLEEP_TIMER_WAKE_UP_EXPIRATION = 120000L // 2m
 const val PLAYER_CAST = "cast-player"
@@ -76,6 +78,8 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
   }
 
   private val tag = "PlayerNotificationServ"
+  private var prefetchJob: Job? = null
+  private var activeRollingCache: RollingAudioCache? = null
 
   interface ClientEventEmitter {
     fun onPlaybackSession(playbackSession: PlaybackSession)
@@ -202,6 +206,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     DeviceManager.widgetUpdater?.onPlayerChanged(this)
 
     playerNotificationManager.setPlayer(null)
+    prefetchJob?.cancel()
     mPlayer.release()
     castPlayer?.release()
     mediaSession.release()
@@ -443,9 +448,18 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       playbackSession.currentTime = 0.0
     }
 
-    isClosed = false
-
     val mediaItems = playbackSession.getMediaItems(ctx)
+    if (mediaItems.isEmpty()) {
+      Log.e(tag, "Invalid playback session no media items to play")
+      return
+    }
+
+    isClosed = false
+    val hadRollingCache = activeRollingCache != null
+    prefetchJob?.cancel()
+    prefetchJob = null
+    activeRollingCache = null
+
     val playbackRateToUse = playbackRate ?: initialPlaybackRate ?: 1f
     initialPlaybackRate = playbackRate
 
@@ -467,6 +481,14 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       playerNotificationManager.setPlayer(castPlayer)
     }
 
+    // Stop the previous cache-backed loader before selecting new disk keys.
+    // Its asynchronous final writes are also rejected by the cache evictor.
+    if (hadRollingCache) mPlayer.stop()
+
+    if (currentPlayer != mPlayer || !playbackSession.isDirectPlay) {
+      clearStreamingCacheForUncachedPlayback()
+    }
+
     currentPlaybackSession = playbackSession
     DeviceManager.setLastPlaybackSession(
             playbackSession
@@ -486,14 +508,10 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     // Update widget
     DeviceManager.widgetUpdater?.onPlayerChanged(this)
 
-    if (mediaItems.isEmpty()) {
-      Log.e(tag, "Invalid playback session no media items to play")
-      currentPlaybackSession = null
-      return
-    }
-
     if (mPlayer == currentPlayer) {
       val mediaSource: MediaSource
+      var directPlaySources: ((Int) -> MediaSource)? = null
+      var rollingCache: RollingAudioCache? = null
 
       if (playbackSession.isLocal) {
         AbsLogger.info("PlayerNotificationService", "preparePlayer: Playing local item ${currentPlaybackSession?.mediaItemId}.")
@@ -525,9 +543,23 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
         }
 
         dataSourceFactory.setUserAgent(channelId)
-        mediaSource =
-                ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
-                        .createMediaSource(mediaItems[0])
+        val retryPolicy = RollingAudioCache.RetryPolicy()
+        val cache = try {
+          RollingAudioCache(ctx, playbackSession, mediaItems, dataSourceFactory)
+        } catch (e: Exception) {
+          Log.w(tag, "Streaming cache unavailable; using network playback", e)
+          clearStreamingCacheForUncachedPlayback()
+          null
+        }
+        rollingCache = cache
+        val factory = ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
+                .setLoadErrorHandlingPolicy(retryPolicy)
+        val sources: (Int) -> MediaSource = { index ->
+          cache?.mediaSource(index, extractorsFactory, retryPolicy)
+                  ?: factory.createMediaSource(mediaItems[index])
+        }
+        directPlaySources = sources
+        mediaSource = sources(0)
       } else {
         AbsLogger.info("PlayerNotificationService", "preparePlayer: Playing HLS stream of item ${currentPlaybackSession?.mediaItemId}.")
         val dataSourceFactory = DefaultHttpDataSource.Factory()
@@ -541,7 +573,13 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
       // Add remaining media items if multi-track
       if (mediaItems.size > 1) {
-        currentPlayer.addMediaItems(mediaItems.subList(1, mediaItems.size))
+        val remainingItems = mediaItems.subList(1, mediaItems.size)
+        val sources = directPlaySources
+        if (sources != null) {
+          mPlayer.addMediaSources((1 until mediaItems.size).map(sources))
+        } else {
+          currentPlayer.addMediaItems(remainingItems)
+        }
         Log.d(tag, "currentPlayer total media items ${currentPlayer.mediaItemCount}")
 
         val currentTrackIndex = playbackSession.getCurrentTrackIndex()
@@ -562,7 +600,19 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       currentPlayer.playWhenReady = playWhenReady
       currentPlayer.setPlaybackSpeed(playbackRateToUse)
 
+      activeRollingCache = rollingCache
       currentPlayer.prepare()
+      rollingCache?.let { cache ->
+        prefetchJob = metadataScope.launch {
+          try {
+            cache.prefetch(mPlayer)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.w(tag, "Streaming prefetch stopped; playback continues", e)
+          }
+        }
+      }
     } else if (castPlayer != null) {
       val currentTrackIndex = playbackSession.getCurrentTrackIndex()
       val currentTrackTime = playbackSession.getCurrentTrackTimeMs()
@@ -701,6 +751,9 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
         return
       } else {
         Log.d(tag, "switchToPlayer: Switching to cast player from exo player stop exo player")
+        prefetchJob?.cancel()
+        prefetchJob = null
+        activeRollingCache = null
         mPlayer.stop()
       }
     } else {
@@ -1026,6 +1079,9 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
   fun closePlayback(calledOnError: Boolean? = false) {
     Log.d(tag, "closePlayback")
+    prefetchJob?.cancel()
+    prefetchJob = null
+    activeRollingCache = null
     val config = DeviceManager.serverConnectionConfig
 
     val isLocal = mediaProgressSyncer.currentIsLocal
@@ -1071,9 +1127,27 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     stopSelf()
   }
 
+  private fun clearStreamingCacheForUncachedPlayback() {
+    try {
+      RollingAudioCache.clearForUncachedPlayback(ctx)
+    } catch (e: Exception) {
+      Log.w(tag, "Unable to clear previous streaming cache", e)
+    }
+  }
+
+  fun getStreamingCacheStatus(): StreamingCacheStatus? {
+    val cache = activeRollingCache ?: return null
+    if (currentPlayer != mPlayer) return null
+    return try {
+      StreamingCacheStatus(cache.cachedAheadMs(mPlayer)?.div(1000), cache.isNetworkAvailable())
+    } catch (_: Exception) {
+      null // A status estimate must never interrupt playback.
+    }
+  }
+
   fun sendClientMetadata(playerState: PlayerState) {
     val duration = currentPlaybackSession?.getTotalDuration() ?: 0.0
-    clientEventEmitter?.onMetadata(PlaybackMetadata(duration, getCurrentTimeSeconds(), playerState))
+    clientEventEmitter?.onMetadata(PlaybackMetadata(duration, getCurrentTimeSeconds(), playerState, getStreamingCacheStatus()))
   }
 
   fun getMediaPlayer(): String {

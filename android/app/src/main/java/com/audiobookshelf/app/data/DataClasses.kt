@@ -349,7 +349,9 @@ data class FileMetadata(
   var ext:String,
   var path:String,
   var relPath:String,
-  var size:Long?
+  var size:Long?,
+  var mtimeMs:Double? = null,
+  var ctimeMs:Double? = null
 )
 
 @JsonIgnoreProperties(ignoreUnknown = true)
