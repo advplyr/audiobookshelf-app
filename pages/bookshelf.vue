@@ -15,13 +15,16 @@ export default {
   },
   computed: {
     hideToolbar() {
-      return this.isHome || this.isLatest || this.isPodcastSearch
+      return this.isHome || this.isLatest || this.isContinue || this.isPodcastSearch
     },
     isHome() {
       return this.$route.name === 'bookshelf'
     },
     isLatest() {
       return this.$route.name === 'bookshelf-latest'
+    },
+    isContinue() {
+      return this.$route.name === 'bookshelf-continue'
     },
     isPodcastSearch() {
       return this.$route.name === 'bookshelf-add-podcast'
