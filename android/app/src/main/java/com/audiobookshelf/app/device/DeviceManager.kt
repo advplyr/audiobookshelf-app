@@ -89,6 +89,10 @@ object DeviceManager {
       deviceData.deviceSettings?.androidAutoBrowseSeriesSequenceOrder =
               AndroidAutoBrowseSeriesSequenceOrderSetting.ASC
     }
+    // Reopen last played item, disabled by default
+    if (deviceData.deviceSettings?.reopenLastPlayedItem == null) {
+      deviceData.deviceSettings?.reopenLastPlayedItem = false
+    }
   }
 
   /**

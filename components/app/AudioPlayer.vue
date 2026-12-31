@@ -795,6 +795,7 @@ export default {
           this.updateUseChapterTrack()
           this.savePlayerSettings()
         } else if (action === 'close') {
+          this.$emit('closedByUser')
           this.closePlayback()
         }
       })
