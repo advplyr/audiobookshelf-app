@@ -2,7 +2,6 @@ package com.audiobookshelf.app
 
 import android.Manifest
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
@@ -25,7 +24,6 @@ import com.audiobookshelf.app.plugins.AbsDownloader
 import com.audiobookshelf.app.plugins.AbsFileSystem
 import com.audiobookshelf.app.plugins.AbsLogger
 import com.getcapacitor.BridgeActivity
-
 
 class MainActivity : BridgeActivity() {
   private val tag = "MainActivity"
@@ -72,7 +70,7 @@ class MainActivity : BridgeActivity() {
 
       // Inject as CSS variables
       // NOTE: Possibly able to use in the future to support edge-to-edge better.
-       val js = """
+      val js = """
        document.documentElement.style.setProperty('--safe-area-inset-top', '${top}px');
        document.documentElement.style.setProperty('--safe-area-inset-bottom', '${bottom}px');
        document.documentElement.style.setProperty('--safe-area-inset-left', '${left}px');
@@ -120,28 +118,31 @@ class MainActivity : BridgeActivity() {
     super.onPostCreate(savedInstanceState)
     Log.d(tag, "onPostCreate MainActivity")
 
-    mConnection = object : ServiceConnection {
-      override fun onServiceDisconnected(name: ComponentName) {
-        Log.w(tag, "Service Disconnected $name")
-        mBounded = false
+    if (!BuildConfig.USE_MEDIA3) {
+      mConnection = object : ServiceConnection {
+        override fun onServiceDisconnected(name: ComponentName) {
+          Log.w(tag, "Service Disconnected $name")
+          mBounded = false
+        }
+
+        override fun onServiceConnected(name: ComponentName, service: IBinder) {
+          Log.d(tag, "Service Connected $name")
+          mBounded = true
+          val mLocalBinder = service as PlayerNotificationService.LocalBinder
+          foregroundService = mLocalBinder.getService()
+          try {
+            pluginCallback()
+          } catch (e: UninitializedPropertyAccessException) {
+            Log.w(tag, "Plugin callback not yet initialized")
+          }
+        }
       }
-
-      override fun onServiceConnected(name: ComponentName, service: IBinder) {
-        Log.d(tag, "Service Connected $name")
-
-        mBounded = true
-        val mLocalBinder = service as PlayerNotificationService.LocalBinder
-        foregroundService = mLocalBinder.getService()
-
-        // Let NativeAudio know foreground service is ready and setup event listener
-        pluginCallback()
+      Intent(this, PlayerNotificationService::class.java).also { intent ->
+        Log.d(tag, "Binding PlayerNotificationService")
+        bindService(intent, mConnection, BIND_AUTO_CREATE)
       }
     }
 
-    Intent(this, PlayerNotificationService::class.java).also { intent ->
-      Log.d(tag, "Binding PlayerNotificationService")
-      bindService(intent, mConnection, Context.BIND_AUTO_CREATE)
-    }
   }
 
   fun isPlayerNotificationServiceInitialized():Boolean {
@@ -149,12 +150,14 @@ class MainActivity : BridgeActivity() {
   }
 
   fun stopMyService() {
-    if (mBounded) {
-      mConnection.let { unbindService(it) };
-      mBounded = false;
+    if (!BuildConfig.USE_MEDIA3) {
+      if (mBounded) {
+        mConnection.let { unbindService(it) }
+        mBounded = false
+      }
+      val stopIntent = Intent(this, PlayerNotificationService::class.java)
+      stopService(stopIntent)
     }
-    val stopIntent = Intent(this, PlayerNotificationService::class.java)
-    stopService(stopIntent)
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
