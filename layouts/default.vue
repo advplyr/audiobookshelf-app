@@ -30,6 +30,13 @@ export default {
     }
   },
   watch: {
+    '$route.path'(path) {
+      // Remember top-level bookshelf tabs so the app can reopen on them after a cold start
+      const tabRoutes = ['/bookshelf', '/bookshelf/latest', '/bookshelf/library', '/bookshelf/series', '/bookshelf/collections', '/bookshelf/authors', '/bookshelf/playlists', '/bookshelf/add-podcast']
+      if (tabRoutes.includes(path)) {
+        this.$localStore.setLastTab(path)
+      }
+    },
     networkConnected: {
       handler(newVal, oldVal) {
         if (!this.hasMounted) {

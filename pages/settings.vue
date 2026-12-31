@@ -15,6 +15,12 @@
       </div>
       <p class="pl-4">{{ $strings.LabelLockOrientation }}</p>
     </div>
+    <div class="flex items-center py-3">
+      <div class="w-10 flex justify-center">
+        <ui-toggle-switch v-model="settings.rememberLastTab" @input="rememberLastTabChanged" />
+      </div>
+      <p class="pl-4">{{ $strings.LabelRememberLastTab }}</p>
+    </div>
     <div class="py-3 flex items-center">
       <p class="pr-4 w-36">{{ $strings.LabelHapticFeedback }}</p>
       <div @click.stop="showHapticFeedbackOptions">
@@ -223,7 +229,8 @@ export default {
         downloadUsingCellular: 'ALWAYS',
         streamingUsingCellular: 'ALWAYS',
         androidAutoBrowseLimitForGrouping: 100,
-        androidAutoBrowseSeriesSequenceOrder: 'ASC'
+        androidAutoBrowseSeriesSequenceOrder: 'ASC',
+        rememberLastTab: false
       },
       theme: 'dark',
       lockCurrentOrientation: false,
@@ -484,6 +491,10 @@ export default {
       this.moreMenuSetting = 'theme'
       this.showMoreMenuDialog = true
     },
+    async rememberLastTabChanged(val) {
+      await this.$hapticsImpact()
+      await this.$localStore.setRememberLastTab(val)
+    },
     showJumpForwardOptions() {
       this.moreMenuSetting = 'jumpForward'
       this.showMoreMenuDialog = true
@@ -678,6 +689,7 @@ export default {
       this.deviceData = await this.$db.getDeviceData()
       this.$store.commit('setDeviceData', this.deviceData)
       this.setDeviceSettings()
+      this.settings.rememberLastTab = await this.$localStore.getRememberLastTab()
       this.loading = false
     }
   },
