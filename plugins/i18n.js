@@ -36,7 +36,8 @@ const languageCodeMap = {
   tr: { label: 'Türkçe', dateFnsLocale: 'tr' },
   uk: { label: 'Українська', dateFnsLocale: 'uk' },
   'vi-vn': { label: 'Tiếng Việt', dateFnsLocale: 'vi' },
-  'zh-cn': { label: '简体中文 (Simplified Chinese)', dateFnsLocale: 'zhCN' }
+  'zh-cn': { label: '简体中文 (Simplified Chinese)', dateFnsLocale: 'zhCN' },
+  zh_Hant: { label: '繁體中文 (Traditional Chinese)', dateFnsLocale: 'zhTW' }
 }
 
 function supplant(str, subs) {
