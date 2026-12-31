@@ -51,21 +51,21 @@ class AbsAudioPlayer : Plugin() {
 
       playerNotificationService.clientEventEmitter = (object : PlayerNotificationService.ClientEventEmitter {
         override fun onPlaybackSession(playbackSession: PlaybackSession) {
-          notifyListeners("onPlaybackSession", JSObject(jacksonMapper.writeValueAsString(playbackSession)))
+          notifyState("onPlaybackSession", JSObject(jacksonMapper.writeValueAsString(playbackSession)))
         }
 
         override fun onPlaybackClosed() {
-          emit("onPlaybackClosed", true)
+          emit("onPlaybackClosed", true, true)
         }
 
         override fun onPlayingUpdate(isPlaying: Boolean) {
-          emit("onPlayingUpdate", isPlaying)
+          emit("onPlayingUpdate", isPlaying, true)
         }
 
         override fun onMetadata(metadata: PlaybackMetadata) {
           // Skip frequent metadata updates when app is backgrounded to prevent event queue buildup
           if (!isInForeground) return
-          notifyListeners("onMetadata", JSObject(jacksonMapper.writeValueAsString(metadata)))
+          notifyState("onMetadata", JSObject(jacksonMapper.writeValueAsString(metadata)))
         }
 
         override fun onSleepTimerEnded(currentPosition: Long) {
@@ -92,7 +92,11 @@ class AbsAudioPlayer : Plugin() {
         }
 
         override fun onMediaPlayerChanged(mediaPlayer:String) {
-          emit("onMediaPlayerChanged", mediaPlayer)
+          emit("onMediaPlayerChanged", mediaPlayer, true)
+        }
+
+        override fun onCastReconnecting(reconnecting: Boolean) {
+          emit("onCastReconnecting", reconnecting)
         }
 
         override fun onProgressSyncFailing() {
@@ -121,10 +125,38 @@ class AbsAudioPlayer : Plugin() {
     mainActivity.pluginCallback = foregroundServiceReady
   }
 
-  fun emit(evtName: String, value: Any) {
+  // retain: keep the event until the web UI adds its first listener (after a cold start)
+  fun emit(evtName: String, value: Any, retain: Boolean = false) {
     val ret = JSObject()
     ret.put("value", value)
-    notifyListeners(evtName, ret)
+    if (retain) notifyState(evtName, ret) else notifyListeners(evtName, ret)
+  }
+
+  /**
+   * Capacitor's own retention keeps every event and replays each event type on its own, so a close
+   * can replay after a newer session. Keep only the latest state of each event instead.
+   */
+  private val retainedState = mutableMapOf<String, JSObject>()
+
+  private fun notifyState(evtName: String, data: JSObject) {
+    synchronized(retainedState) {
+      if (hasListeners(evtName)) return notifyListeners(evtName, data)
+      retainedState[evtName] = data
+      // A session and a close replace each other
+      when (evtName) {
+        "onPlaybackSession" -> retainedState.remove("onPlaybackClosed")
+        "onPlaybackClosed" -> retainedState.remove("onPlaybackSession")
+      }
+    }
+  }
+
+  @PluginMethod(returnType = PluginMethod.RETURN_NONE)
+  override fun addListener(call: PluginCall) {
+    synchronized(retainedState) {
+      super.addListener(call)
+      val evtName = call.getString("eventName") ?: return
+      retainedState.remove(evtName)?.let { notifyListeners(evtName, it) }
+    }
   }
 
   override fun handleOnDestroy() {
@@ -369,6 +401,8 @@ class AbsAudioPlayer : Plugin() {
   @PluginMethod
   fun closePlayback(call: PluginCall) {
     Handler(Looper.getMainLooper()).post {
+      // An error close keeps a pending rejoin; only the user's close ends it
+      playerNotificationService.cancelCastRejoin("playback closed by user")
       playerNotificationService.closePlayback()
       call.resolve()
     }

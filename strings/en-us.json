@@ -117,6 +117,7 @@
   "LabelAutoSleepTimerHelp": "When playing media between the specified start and end times a sleep timer will automatically start.",
   "LabelBooks": "Books",
   "LabelByAuthor": "by {0}",
+  "LabelCastReconnecting": "Reconnecting…",
   "LabelChapterTrack": "Chapter Track",
   "LabelChapters": "Chapters",
   "LabelClosePlayer": "Close player",
