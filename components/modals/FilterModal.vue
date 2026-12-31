@@ -269,7 +269,8 @@ export default {
       return sublistItems
     },
     filterData() {
-      return this.$store.state.libraries.filterData || {}
+      // Set only while the library shows downloaded books, so the options match what is on screen
+      return this.$store.state.libraries.offlineFilterData || this.$store.state.libraries.filterData || {}
     }
   },
   methods: {

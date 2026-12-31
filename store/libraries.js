@@ -7,6 +7,7 @@ export const state = () => ({
   showModal: false,
   issues: 0,
   filterData: null,
+  offlineFilterData: null, // Built from downloaded books while the server is unreachable
   numUserPlaylists: 0,
   ereaderDevices: []
 })
@@ -137,6 +138,9 @@ export const mutations = {
   },
   setLibraryFilterData(state, filterData) {
     state.filterData = filterData
+  },
+  setOfflineFilterData(state, filterData) {
+    state.offlineFilterData = filterData
   },
   updateFilterDataWithAudiobook(state, audiobook) {
     if (!audiobook || !audiobook.book || !state.filterData) return
