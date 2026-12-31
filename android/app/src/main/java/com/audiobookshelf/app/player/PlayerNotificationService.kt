@@ -621,6 +621,10 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
         val playItemRequestPayload = getPlayItemRequestPayload(true)
         Log.d(tag, "Fallback to transcode $playItemRequestPayload.mediaPlayer")
 
+        // Position reached on this device. The new session starts at the progress the server has,
+        // which is behind when the last syncs did not arrive (connection lost, server restarted).
+        val lastKnownCurrentTime = getCurrentTimeSeconds()
+
         val libraryItemId = playbackSession.libraryItemId ?: "" // Must be true since direct play
         val episodeId = playbackSession.episodeId
         mediaProgressSyncer.stop(false) {
@@ -629,6 +633,10 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
               clientEventEmitter?.onPlaybackFailed(errorMessage)
               closePlayback(true)
             } else {
+              if (lastKnownCurrentTime > 0) {
+                Log.d(tag, "Fallback to transcode: continue at $lastKnownCurrentTime (server progress ${it.currentTime})")
+                it.currentTime = lastKnownCurrentTime
+              }
               Handler(Looper.getMainLooper()).post { preparePlayer(it, true, null) }
             }
           }
