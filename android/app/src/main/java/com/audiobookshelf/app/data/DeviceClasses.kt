@@ -172,7 +172,9 @@ data class DeviceSettings(
         var downloadUsingCellular: DownloadUsingCellularSetting,
         var streamingUsingCellular: StreamingUsingCellularSetting,
         var androidAutoBrowseLimitForGrouping: Int,
-        var androidAutoBrowseSeriesSequenceOrder: AndroidAutoBrowseSeriesSequenceOrderSetting
+        var androidAutoBrowseSeriesSequenceOrder: AndroidAutoBrowseSeriesSequenceOrderSetting,
+        // Kept nullable so old saved data or missing/null JSON is read safely and fixed to 0..100.
+        var preventWordClippingLevel: Int? = null
 ) {
   companion object {
     // Static method to get default device settings
@@ -201,8 +203,22 @@ data class DeviceSettings(
               downloadUsingCellular = DownloadUsingCellularSetting.ALWAYS,
               streamingUsingCellular = StreamingUsingCellularSetting.ALWAYS,
               androidAutoBrowseLimitForGrouping = 100,
-              androidAutoBrowseSeriesSequenceOrder = AndroidAutoBrowseSeriesSequenceOrderSetting.ASC
+              androidAutoBrowseSeriesSequenceOrder = AndroidAutoBrowseSeriesSequenceOrderSetting.ASC,
+              preventWordClippingLevel = PREVENT_WORD_CLIPPING_LEVEL_MIN
       )
+    }
+  }
+
+  @JsonIgnore
+  fun normalized(): DeviceSettings {
+    val normalizedLevel =
+            clampPreventWordClippingLevel(
+                    preventWordClippingLevel ?: PREVENT_WORD_CLIPPING_LEVEL_MIN
+            )
+    return if (preventWordClippingLevel == normalizedLevel) {
+      this
+    } else {
+      copy(preventWordClippingLevel = normalizedLevel)
     }
   }
 

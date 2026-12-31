@@ -225,6 +225,8 @@
   "LabelPodcast": "Podcast",
   "LabelPodcasts": "Podcasts",
   "LabelPreventIndexing": "Prevent your feed from being indexed by iTunes and Google podcast directories",
+  "LabelPreventWordClipping": "Prevent word clipping",
+  "LabelPreventWordClippingHelp": "Sets a background noise level from 0 to 100 to prevent some Bluetooth devices from clipping the beginning of words while playing on this device. 0 is off; higher values gradually add more background noise. This does not affect Cast playback.",
   "LabelProgress": "Progress",
   "LabelPubDate": "Pub Date",
   "LabelPublishYear": "Publish Year",

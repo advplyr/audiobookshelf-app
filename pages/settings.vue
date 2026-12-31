@@ -67,6 +67,19 @@
       </div>
       <p class="pl-4">{{ $strings.LabelAllowSeekingOnMediaControls }}</p>
     </div>
+    <div v-if="!isiOS" class="py-3 flex items-center">
+      <p class="pr-4 w-36">{{ $strings.LabelPreventWordClipping }}</p>
+      <ui-range-input
+        :value="settings.preventWordClippingLevel"
+        :min="0"
+        :max="100"
+        :step="1"
+        input-width="100px"
+        @input="preventWordClippingLevelUpdated"
+        @change="preventWordClippingLevelCommitted"
+      />
+      <span class="material-symbols text-xl ml-2" @click.stop="showInfo('preventWordClipping')">info</span>
+    </div>
 
     <!-- Sleep timer settings -->
     <template v-if="!isiOS">
@@ -195,6 +208,7 @@ export default {
     return {
       loading: false,
       deviceData: null,
+      preventWordClippingSaveTimeout: null,
       showMoreMenuDialog: false,
       showSleepTimerLengthModal: false,
       showAutoSleepTimerRewindLengthModal: false,
@@ -223,7 +237,8 @@ export default {
         downloadUsingCellular: 'ALWAYS',
         streamingUsingCellular: 'ALWAYS',
         androidAutoBrowseLimitForGrouping: 100,
-        androidAutoBrowseSeriesSequenceOrder: 'ASC'
+        androidAutoBrowseSeriesSequenceOrder: 'ASC',
+        preventWordClippingLevel: 0
       },
       theme: 'dark',
       lockCurrentOrientation: false,
@@ -259,6 +274,10 @@ export default {
         androidAutoBrowseLimitForGrouping: {
           name: this.$strings.LabelAndroidAutoBrowseLimitForGrouping,
           message: this.$strings.LabelAndroidAutoBrowseLimitForGroupingHelp
+        },
+        preventWordClipping: {
+          name: this.$strings.LabelPreventWordClipping,
+          message: this.$strings.LabelPreventWordClippingHelp
         }
       },
       hapticFeedbackItems: [
@@ -504,6 +523,29 @@ export default {
       this.moreMenuSetting = 'androidAutoBrowseSeriesSequenceOrder'
       this.showMoreMenuDialog = true
     },
+    normalizePreventWordClippingLevel(value) {
+      const numeric = Number(value)
+      if (!Number.isFinite(numeric)) return 0
+      return Math.min(100, Math.max(0, Math.round(numeric)))
+    },
+    preventWordClippingLevelUpdated(value) {
+      const level = this.normalizePreventWordClippingLevel(value)
+      this.settings.preventWordClippingLevel = level
+      if (this.preventWordClippingSaveTimeout) clearTimeout(this.preventWordClippingSaveTimeout)
+      this.preventWordClippingSaveTimeout = setTimeout(() => {
+        this.preventWordClippingSaveTimeout = null
+        this.saveSettings()
+      }, 300)
+    },
+    preventWordClippingLevelCommitted(value) {
+      const level = this.normalizePreventWordClippingLevel(value)
+      this.settings.preventWordClippingLevel = level
+      if (this.preventWordClippingSaveTimeout) {
+        clearTimeout(this.preventWordClippingSaveTimeout)
+        this.preventWordClippingSaveTimeout = null
+      }
+      this.saveSettings()
+    },
     clickMenuAction(action) {
       this.showMoreMenuDialog = false
       if (this.moreMenuSetting === 'shakeSensitivity') {
@@ -629,6 +671,7 @@ export default {
       this.saveSettings()
     },
     async saveSettings() {
+      this.settings.preventWordClippingLevel = this.normalizePreventWordClippingLevel(this.settings.preventWordClippingLevel)
       await this.$hapticsImpact()
       const updatedDeviceData = await this.$db.updateDeviceSettings({ ...this.settings })
       if (updatedDeviceData) {
@@ -671,6 +714,7 @@ export default {
 
       this.settings.androidAutoBrowseLimitForGrouping = deviceSettings.androidAutoBrowseLimitForGrouping
       this.settings.androidAutoBrowseSeriesSequenceOrder = deviceSettings.androidAutoBrowseSeriesSequenceOrder || 'ASC'
+      this.settings.preventWordClippingLevel = this.normalizePreventWordClippingLevel(deviceSettings.preventWordClippingLevel)
     },
     async init() {
       this.loading = true
@@ -683,6 +727,9 @@ export default {
   },
   mounted() {
     this.init()
+  },
+  beforeDestroy() {
+    if (this.preventWordClippingSaveTimeout) clearTimeout(this.preventWordClippingSaveTimeout)
   }
 }
 </script>

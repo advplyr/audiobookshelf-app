@@ -559,7 +559,8 @@ class AbsDatabase : Plugin() {
   @PluginMethod
   fun updateDeviceSettings(call:PluginCall) { // Returns device data
     Log.d(tag, "updateDeviceSettings called")
-    val newDeviceSettings = jacksonMapper.readValue<DeviceSettings>(call.data.toString())
+    val newDeviceSettings =
+            jacksonMapper.readValue<DeviceSettings>(call.data.toString()).normalized()
 
     Handler(Looper.getMainLooper()).post {
       DeviceManager.deviceData.deviceSettings = newDeviceSettings
@@ -568,6 +569,7 @@ class AbsDatabase : Plugin() {
       // Updates playback actions for media notification (handles media control seek locking setting)
       if (mainActivity.isPlayerNotificationServiceInitialized()) {
         mainActivity.foregroundService.setMediaSessionConnectorPlaybackActions()
+        mainActivity.foregroundService.setPreventWordClipping(newDeviceSettings.preventWordClippingLevel)
       }
 
       call.resolve(JSObject(jacksonMapper.writeValueAsString(DeviceManager.deviceData)))
