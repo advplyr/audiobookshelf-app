@@ -36,6 +36,10 @@ class MediaProgressSyncer(
   var listeningTimerRunning: Boolean = false
 
   private var lastSyncTime: Long = 0
+  // Last time listening time was added to the session kept on this device. This moves forward on
+  // every call to sync(), also when the server sync is skipped or fails. lastSyncTime only moves
+  // forward on a successful sync.
+  private var lastLocalListeningTime: Long = 0
   private var failedSyncs: Int = 0
 
   var currentPlaybackSession: PlaybackSession? = null // copy of pb session currently syncing
@@ -233,10 +237,22 @@ class MediaProgressSyncer(
     if (diffSinceLastSync < 1000L) {
       return cb(null)
     }
+    // Sent to the server: everything since the last successful sync
     val listeningTimeToAdd = diffSinceLastSync / 1000L
-
     val syncData = MediaProgressSyncData(listeningTimeToAdd, currentPlaybackDuration, currentTime)
-    currentPlaybackSession?.syncData(syncData)
+
+    // Added to the session on this device: only the time since the previous call. Using the time
+    // since the last successful sync here would add the same seconds again on every call for as
+    // long as the server sync is skipped (metered connection) or fails.
+    val now = System.currentTimeMillis()
+    if (lastLocalListeningTime < lastSyncTime) {
+      lastLocalListeningTime = lastSyncTime
+    }
+    val localListeningTimeToAdd = (now - lastLocalListeningTime) / 1000L
+    lastLocalListeningTime += localListeningTimeToAdd * 1000L // keep the remainder for the next call
+    currentPlaybackSession?.syncData(
+            MediaProgressSyncData(localListeningTimeToAdd, currentPlaybackDuration, currentTime)
+    )
 
     if (currentPlaybackSession?.progress?.isNaN() == true) {
       Log.e(
