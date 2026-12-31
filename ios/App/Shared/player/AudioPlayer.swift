@@ -46,6 +46,10 @@ class AudioPlayer: NSObject {
     
     private var isRebuildingQueue = false
     
+    // Whether playback was actively playing before an audio session interruption began,
+    // so we only auto-resume on interruption end when the user had not manually paused
+    private var wasPlayingBeforeInterruption = false
+    
     // Sleep timer values
     internal var sleepTimeChapterStopAt: Double?
     internal var sleepTimeChapterToken: Any?
@@ -352,8 +356,15 @@ class AudioPlayer: NSObject {
         AbsLogger.info(message:"PAUSE: Pausing playback")
         DispatchQueue.runOnMainQueue {
             self.audioPlayer.pause()
+            // Update now playing after the player is paused so the lock screen,
+            // Control Center and CarPlay immediately reflect the paused state
+            self.updateNowPlaying()
         }
-        self.markAudioSessionAs(active: false)
+        
+        // Note: the audio session is intentionally left active while paused. Deactivating
+        // it here would let iOS suspend the app in the background, which drops the Now
+        // Playing entry (lock screen, Control Center, CarPlay). The session is deactivated
+        // in destroy() and when the playback queue ends.
         
         Task {
             if let currentTime = self.getCurrentTime() {
@@ -361,9 +372,7 @@ class AudioPlayer: NSObject {
             }
         }
         
-        
         self.status = .paused
-        updateNowPlaying()
     }
 
     public func startFadeOut() {
@@ -623,10 +632,15 @@ class AudioPlayer: NSObject {
         }
         
         switch type {
+            case .began:
+                // Remember if we were actively playing so that an interruption ending
+                // does not auto-resume playback the user had manually paused
+                self.wasPlayingBeforeInterruption = (self.status == .playing)
             case .ended:
                 guard let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt else { return }
                 let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-                if options.contains(.shouldResume) {
+                if options.contains(.shouldResume), self.wasPlayingBeforeInterruption {
+                    self.wasPlayingBeforeInterruption = false
                     self.play(allowSeekBack: true)
                 }
             default: ()
