@@ -86,6 +86,10 @@
       <div id="playerControls" class="absolute right-0 bottom-0 mx-auto" style="max-width: 414px">
         <div class="flex items-center max-w-full" :class="playerSettings.lockUi ? 'justify-center' : 'justify-between'">
           <span v-show="showFullscreen && !playerSettings.lockUi" class="material-symbols next-icon text-fg cursor-pointer" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpChapterStart">first_page</span>
+          <div v-show="showSecondaryJumpButtons" class="jump-icon text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpSecondaryBackwards">
+            <span class="material-symbols text-3xl leading-none">fast_rewind</span>
+            <span class="jump-label text-[10px] font-semibold leading-tight">{{ jumpSecondaryLabel }}</span>
+          </div>
           <div v-show="!playerSettings.lockUi" class="jump-icon text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpBackwards">
             <span class="material-symbols text-3xl leading-none">replay</span>
             <span v-if="showFullscreen" class="jump-label text-[10px] font-semibold leading-tight">{{ jumpBackwardsLabel }}</span>
@@ -99,6 +103,10 @@
           <div v-show="!playerSettings.lockUi" class="jump-icon text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpForward">
             <span class="material-symbols text-3xl leading-none">forward_media</span>
             <span v-if="showFullscreen" class="jump-label text-[10px] font-semibold leading-tight">{{ jumpForwardLabel }}</span>
+          </div>
+          <div v-show="showSecondaryJumpButtons" class="jump-icon text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpSecondaryForward">
+            <span class="material-symbols text-3xl leading-none">fast_forward</span>
+            <span class="jump-label text-[10px] font-semibold leading-tight">{{ jumpSecondaryLabel }}</span>
           </div>
           <span v-show="showFullscreen && !playerSettings.lockUi" class="material-symbols next-icon text-fg cursor-pointer" :class="nextChapter && !showLoadingState ? 'text-opacity-75' : 'text-opacity-10'" @click.stop="jumpNextChapter">last_page</span>
         </div>
@@ -260,6 +268,15 @@ export default {
     },
     jumpBackwardsTime() {
       return this.$store.getters['getJumpBackwardsTime']
+    },
+    jumpSecondaryTime() {
+      return this.$store.getters['getJumpSecondaryTime']
+    },
+    jumpSecondaryLabel() {
+      return this.getJumpLabel(this.jumpSecondaryTime)
+    },
+    showSecondaryJumpButtons() {
+      return this.showFullscreen && !this.playerSettings.lockUi && this.jumpSecondaryTime > 0
     },
     bookCoverAspectRatio() {
       return this.$store.getters['libraries/getBookCoverAspectRatio']
@@ -523,6 +540,16 @@ export default {
       await this.$hapticsImpact()
       if (this.showLoadingState) return
       AbsAudioPlayer.seekForward({ value: this.jumpForwardTime })
+    },
+    async jumpSecondaryBackwards() {
+      await this.$hapticsImpact()
+      if (this.showLoadingState) return
+      AbsAudioPlayer.seekBackward({ value: this.jumpSecondaryTime })
+    },
+    async jumpSecondaryForward() {
+      await this.$hapticsImpact()
+      if (this.showLoadingState) return
+      AbsAudioPlayer.seekForward({ value: this.jumpSecondaryTime })
     },
     setStreamReady() {
       this.readyTrackWidth = this.trackWidth

@@ -71,6 +71,10 @@ export const getters = {
     if (!state.deviceData?.deviceSettings) return 10
     return state.deviceData.deviceSettings.jumpBackwardsTime || 10
   },
+  getJumpSecondaryTime: (state) => {
+    if (!state.deviceData?.deviceSettings) return 0
+    return state.deviceData.deviceSettings.jumpSecondaryTime || 0
+  },
   getAltViewEnabled: (state) => {
     if (!state.deviceData?.deviceSettings) return true
     return state.deviceData.deviceSettings.enableAltView

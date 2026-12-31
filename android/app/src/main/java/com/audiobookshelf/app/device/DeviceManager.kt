@@ -89,6 +89,10 @@ object DeviceManager {
       deviceData.deviceSettings?.androidAutoBrowseSeriesSequenceOrder =
               AndroidAutoBrowseSeriesSequenceOrderSetting.ASC
     }
+    // Secondary jump buttons, disabled by default
+    if (deviceData.deviceSettings?.jumpSecondaryTime == null) {
+      deviceData.deviceSettings?.jumpSecondaryTime = 0
+    }
   }
 
   /**
