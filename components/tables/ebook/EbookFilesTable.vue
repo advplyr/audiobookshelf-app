@@ -16,7 +16,7 @@
           <tr>
             <th class="text-left px-4">{{ $strings.LabelFilename }}</th>
             <th class="text-left px-4 w-16">{{ $strings.LabelRead }}</th>
-            <th v-if="userCanUpdate && !libraryIsAudiobooksOnly" class="text-center w-16"></th>
+            <th v-if="showRowMenu" class="text-center w-16"></th>
           </tr>
           <template v-for="file in ebookFiles">
             <tables-ebook-files-table-row :key="file.path" :libraryItemId="libraryItemId" :file="file" @read="readEbook" @more="showMore" />
@@ -30,6 +30,8 @@
 </template>
 
 <script>
+import { canOpenInSpeechify, openInSpeechify } from '@/plugins/capacitor/AbsSpeechify'
+
 export default {
   props: {
     libraryItem: {
@@ -58,6 +60,9 @@ export default {
     },
     libraryIsAudiobooksOnly() {
       return this.$store.getters['libraries/getLibraryIsAudiobooksOnly']
+    },
+    showRowMenu() {
+      return (this.userCanUpdate && !this.libraryIsAudiobooksOnly) || (this.$platform === 'android' && this.ebookFiles.some(canOpenInSpeechify))
     }
   },
   methods: {
@@ -65,6 +70,8 @@ export default {
       this.showMoreMenu = false
       if (action === 'updateStatus') {
         this.updateEbookStatus()
+      } else if (action === 'speechify') {
+        openInSpeechify(this, this.libraryItemId, this.selectedFile)
       }
     },
     showMore({ file, items }) {
