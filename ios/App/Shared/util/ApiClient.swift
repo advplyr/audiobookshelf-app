@@ -529,6 +529,13 @@ class ApiClient {
         }
     }
     
+    // Sort sessions most recently updated first. The server syncs sessions in the order they are sent and
+    // updates media progress for each session that is not older than the current progress, so sending an
+    // older session before a newer one briefly sets (and emits) the older position.
+    static func sortSessionsForLocalSync(_ sessions: [PlaybackSession]) -> [PlaybackSession] {
+        return sessions.sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }
+    }
+
     public static func syncLocalSessionsWithServer(isFirstSync: Bool) async {
         do {
             // Sync server progress with local media progress
@@ -565,9 +572,9 @@ class ApiClient {
             }
             
             // Send saved playback sessions to server and remove them from db
-            let playbackSessions = Database.shared.getAllPlaybackSessions().filter {
+            let playbackSessions = ApiClient.sortSessionsForLocalSync(Database.shared.getAllPlaybackSessions().filter {
                 $0.serverConnectionConfigId == Store.serverConfig?.id
-            }.map { $0.freeze() }
+            }.map { $0.freeze() })
             AbsLogger.info(message: "syncLocalSessionsWithServer: Found \(playbackSessions.count) playback sessions for server (first sync: \(isFirstSync))")
             if (!playbackSessions.isEmpty) {
                 let success = await ApiClient.reportAllLocalPlaybackSessions(playbackSessions)
