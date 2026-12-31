@@ -142,7 +142,7 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     }.build()
 
     var loadRequestData = MediaLoadRequestData.Builder().apply {
-      setPlaybackRate(playbackRate.toDouble())
+      setPlaybackRate(castPlaybackRate(playbackRate))
       setQueueData(queueData)
       setAutoplay(playWhenReady)
       setCurrentTime(startTime)
@@ -708,8 +708,16 @@ class CastPlayer(var castContext: CastContext) : BasePlayer() {
     return C.DEFAULT_MAX_SEEK_TO_PREVIOUS_POSITION_MS
   }
 
+  /**
+   * Cast only accepts playback rates from PLAYBACK_RATE_MIN to PLAYBACK_RATE_MAX (0.5x to 2x) and throws
+   * IllegalArgumentException outside that range, so a faster local speed (e.g. 2.5x) would crash the app.
+   */
+  private fun castPlaybackRate(speed: Float): Double {
+    return speed.toDouble().coerceIn(MediaLoadOptions.PLAYBACK_RATE_MIN, MediaLoadOptions.PLAYBACK_RATE_MAX)
+  }
+
   override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
-    val actualPlaybackParameters = PlaybackParameters(playbackParameters.speed)
+    val actualPlaybackParameters = PlaybackParameters(castPlaybackRate(playbackParameters.speed).toFloat())
     setPlaybackParametersAndNotifyIfChanged(actualPlaybackParameters)
     listeners.flushEvents()
 
