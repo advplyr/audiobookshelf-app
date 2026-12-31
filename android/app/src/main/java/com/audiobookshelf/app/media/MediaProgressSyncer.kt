@@ -42,7 +42,6 @@ class MediaProgressSyncer(
   var currentPlaybackSession: PlaybackSession? = null // copy of pb session currently syncing
   var currentLocalMediaProgress: LocalMediaProgress? = null
 
-  // Downloaded copy of the book being streamed (null if not downloaded), see getDownloadedCopy
   private var downloadedCopyLibraryItemId: String? = null
   private var downloadedCopy: LocalLibraryItem? = null
   private var downloadedCopyVersion = -1
@@ -258,7 +257,6 @@ class MediaProgressSyncer(
     //   Sessions are removed once successfully synced with the server
     currentPlaybackSession?.let { DeviceManager.dbManager.savePlaybackSession(it) }
 
-    // Streaming a book that is also downloaded: keep the downloaded copy's progress in step
     currentPlaybackSession?.let { saveStreamedProgressToDownloadedCopy(it) }
 
     if (currentIsLocal) {
@@ -359,25 +357,17 @@ class MediaProgressSyncer(
     }
   }
 
-  /**
-   * A streamed book can also be downloaded. Playing the download starts from its local media
-   * progress, which streaming does not update (only the web client does, while its socket is
-   * connected). Save the streamed position there too, otherwise the download starts from a stale
-   * position and that local session then overwrites the server progress.
-   *
-   * Books only.
-   */
+  // Keep the downloaded copy's progress up to date while streaming
   private fun saveStreamedProgressToDownloadedCopy(playbackSession: PlaybackSession) {
     if (playbackSession.isLocal || !playbackSession.episodeId.isNullOrEmpty()) return
     val libraryItemId = playbackSession.libraryItemId ?: return
-    // The player may already be on another session (e.g. another book chosen in Android Auto)
+    // Player may already be on another session
     if (playerNotificationService.currentPlaybackSession?.id != playbackSession.id) return
     val duration = playbackSession.getTotalDuration()
     if (duration <= 0 || playbackSession.progress.isNaN()) return
     val progress = playbackSession.progress.coerceAtMost(1.0)
 
     val localLibraryItem = getDownloadedCopy(libraryItemId) ?: return
-    // Downloaded with another server connection (other server or user)
     if (localLibraryItem.serverConnectionConfigId != DeviceManager.serverConnectionConfigId) return
 
     var localMediaProgress = DeviceManager.dbManager.getLocalMediaProgress(localLibraryItem.id)
@@ -402,16 +392,11 @@ class MediaProgressSyncer(
               episodeId = null
       )
     } else {
-      // lastUpdate is set as a local session does it (updateFromPlaybackSession), so that older
-      // server progress (a queued socket event, or the last sync before going offline) does not
-      // replace this position.
       localMediaProgress.lastUpdate = playbackSession.updatedAt
       localMediaProgress.currentTime = playbackSession.currentTime
       localMediaProgress.progress = progress
       localMediaProgress.duration = duration
-      // The server decides when a streamed book is finished and its rule is not known here. A
-      // download wrongly marked finished would start from the beginning and overwrite the
-      // server progress, so it is unfinished until the server progress says otherwise.
+      // The server decides when a streamed book is finished
       localMediaProgress.isFinished = false
       localMediaProgress.finishedAt = null
     }
@@ -420,8 +405,6 @@ class MediaProgressSyncer(
     playerNotificationService.clientEventEmitter?.onLocalMediaProgressUpdate(localMediaProgress)
   }
 
-  // Finding the downloaded copy reads every local library item, so the result is kept until the
-  // local library items change (book downloaded or download removed while streaming)
   private fun getDownloadedCopy(libraryItemId: String): LocalLibraryItem? {
     val version = DeviceManager.dbManager.localLibraryItemsVersion
     if (downloadedCopyLibraryItemId != libraryItemId || downloadedCopyVersion != version) {

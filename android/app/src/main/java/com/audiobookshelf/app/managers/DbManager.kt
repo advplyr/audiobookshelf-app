@@ -30,7 +30,6 @@ class DbManager {
     Paper.book("device").write("data", deviceData)
   }
 
-  // Changes whenever a local library item is saved or removed, for callers that keep a lookup result
   @Volatile var localLibraryItemsVersion = 0
     private set
 
