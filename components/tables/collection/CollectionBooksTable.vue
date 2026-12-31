@@ -1,7 +1,7 @@
 <template>
   <div class="w-full bg-primary bg-opacity-40">
     <div class="w-full h-14 flex items-center px-4 bg-primary">
-      <p class="pr-4">{{ $strings.HeaderCollectionItems }}</p>
+      <p class="pe-4">{{ $strings.HeaderCollectionItems }}</p>
 
       <div class="w-6 h-6 md:w-7 md:h-7 bg-fg/10 rounded-full flex items-center justify-center">
         <span class="text-xs md:text-sm font-mono leading-none">{{ books.length }}</span>
@@ -78,5 +78,10 @@ export default {
 
 .collection-book-leave-active {
   position: absolute;
+}
+
+[dir='rtl'] .collection-book-enter-from,
+[dir='rtl'] .collection-book-leave-to {
+  transform: translateX(-30px);
 }
 </style>

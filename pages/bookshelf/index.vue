@@ -2,11 +2,11 @@
   <div class="w-full h-full min-h-full relative">
     <div v-if="attemptingConnection" class="w-full pt-4 flex items-center justify-center">
       <widgets-loading-spinner />
-      <p class="pl-4">{{ $strings.MessageAttemptingServerConnection }}</p>
+      <p class="ps-4">{{ $strings.MessageAttemptingServerConnection }}</p>
     </div>
     <div v-if="shelves.length && isLoading" class="w-full pt-4 flex items-center justify-center">
       <widgets-loading-spinner />
-      <p class="pl-4">{{ $strings.MessageLoadingServerData }}</p>
+      <p class="ps-4">{{ $strings.MessageLoadingServerData }}</p>
     </div>
 
     <div class="w-full" :class="{ 'py-6': altViewEnabled }">
@@ -15,7 +15,7 @@
       </template>
     </div>
 
-    <div v-if="!shelves.length && !isLoading" class="absolute top-0 left-0 w-full h-full flex items-center justify-center">
+    <div v-if="!shelves.length && !isLoading" class="absolute top-0 start-0 w-full h-full flex items-center justify-center">
       <div>
         <p class="mb-4 text-center text-xl">
           {{ $strings.MessageBookshelfEmpty }}
@@ -23,7 +23,7 @@
         <div class="w-full" v-if="!user">
           <div class="flex justify-center items-center mb-3">
             <span class="material-symbols text-error text-lg">cloud_off</span>
-            <p class="pl-2 text-error text-sm">{{ $strings.MessageAudiobookshelfServerNotConnected }}</p>
+            <p class="ps-2 text-error text-sm">{{ $strings.MessageAudiobookshelfServerNotConnected }}</p>
           </div>
         </div>
         <div class="flex justify-center">
@@ -31,7 +31,7 @@
         </div>
       </div>
     </div>
-    <div v-else-if="!shelves.length && isLoading && !attemptingConnection" class="absolute top-0 left-0 z-50 w-full h-full flex items-center justify-center">
+    <div v-else-if="!shelves.length && isLoading && !attemptingConnection" class="absolute top-0 start-0 z-50 w-full h-full flex items-center justify-center">
       <ui-loading-indicator :text="$strings.MessageLoading" />
     </div>
   </div>

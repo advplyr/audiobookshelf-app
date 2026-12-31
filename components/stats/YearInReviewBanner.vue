@@ -19,11 +19,11 @@
       <div class="flex items-center justify-center mb-2 max-w-[800px] mx-auto">
         <!-- previous button -->
         <ui-btn small :disabled="!yearInReviewVariant || processingYearInReview" class="inline-flex items-center font-semibold" @click="yearInReviewVariant--">
-          <span class="material-symbols text-lg sm:pr-1 py-px sm:py-0">chevron_left</span>
-          <span class="hidden sm:inline-block pr-2">Previous</span>
+          <span class="material-symbols text-lg sm:pe-1 py-px sm:py-0 rtl:-scale-x-100">chevron_left</span>
+          <span class="hidden sm:inline-block pe-2">Previous</span>
         </ui-btn>
         <!-- share button -->
-        <ui-btn small :disabled="processingYearInReview" class="inline-flex sm:hidden items-center font-semibold ml-1 sm:ml-2" @click="shareYearInReview"> Share </ui-btn>
+        <ui-btn small :disabled="processingYearInReview" class="inline-flex sm:hidden items-center font-semibold ms-1 sm:ms-2" @click="shareYearInReview"> Share </ui-btn>
 
         <div class="flex-grow" />
         <p class="hidden sm:block text-lg font-semibold">Your Year in Review ({{ yearInReviewVariant + 1 }})</p>
@@ -31,14 +31,14 @@
         <div class="flex-grow" />
 
         <!-- refresh button -->
-        <ui-btn small :disabled="processingYearInReview" class="inline-flex items-center font-semibold mr-1 sm:mr-2" @click="refreshYearInReview">
+        <ui-btn small :disabled="processingYearInReview" class="inline-flex items-center font-semibold me-1 sm:me-2" @click="refreshYearInReview">
           <span class="hidden sm:inline-block">Refresh</span>
           <span class="material-symbols sm:!hidden text-lg py-px">refresh</span>
         </ui-btn>
         <!-- next button -->
         <ui-btn small :disabled="yearInReviewVariant >= 2 || processingYearInReview" class="inline-flex items-center font-semibold" @click="yearInReviewVariant++">
-          <span class="hidden sm:inline-block pl-2">Next</span>
-          <span class="material-symbols text-lg sm:pl-1 py-px sm:py-0">chevron_right</span>
+          <span class="hidden sm:inline-block ps-2">Next</span>
+          <span class="material-symbols text-lg sm:ps-1 py-px sm:py-0 rtl:-scale-x-100">chevron_right</span>
         </ui-btn>
       </div>
       <stats-year-in-review ref="yearInReview" :variant="yearInReviewVariant" :year="yearInReviewYear" :processing.sync="processingYearInReview" />
@@ -55,11 +55,11 @@
         <div class="flex items-center justify-center mb-2">
           <!-- previous button -->
           <ui-btn small :disabled="!yearInReviewServerVariant || processingYearInReviewServer" class="inline-flex items-center font-semibold" @click="yearInReviewServerVariant--">
-            <span class="material-symbols text-lg sm:pr-1 py-px sm:py-0">chevron_left</span>
-            <span class="hidden sm:inline-block pr-2">Previous</span>
+            <span class="material-symbols text-lg sm:pe-1 py-px sm:py-0 rtl:-scale-x-100">chevron_left</span>
+            <span class="hidden sm:inline-block pe-2">Previous</span>
           </ui-btn>
           <!-- share button -->
-          <ui-btn small :disabled="processingYearInReviewServer" class="inline-flex sm:hidden items-center font-semibold ml-1 sm:ml-2" @click="shareYearInReviewServer"> Share </ui-btn>
+          <ui-btn small :disabled="processingYearInReviewServer" class="inline-flex sm:hidden items-center font-semibold ms-1 sm:ms-2" @click="shareYearInReviewServer"> Share </ui-btn>
 
           <div class="flex-grow" />
           <p class="hidden sm:block text-lg font-semibold">Server Year in Review ({{ yearInReviewServerVariant + 1 }})</p>
@@ -67,14 +67,14 @@
           <div class="flex-grow" />
 
           <!-- refresh button -->
-          <ui-btn small :disabled="processingYearInReviewServer" class="inline-flex items-center font-semibold mr-1 sm:mr-2" @click="refreshYearInReviewServer">
+          <ui-btn small :disabled="processingYearInReviewServer" class="inline-flex items-center font-semibold me-1 sm:me-2" @click="refreshYearInReviewServer">
             <span class="hidden sm:inline-block">Refresh</span>
             <span class="material-symbols sm:!hidden text-lg py-px">refresh</span>
           </ui-btn>
           <!-- next button -->
           <ui-btn small :disabled="yearInReviewServerVariant >= 2 || processingYearInReviewServer" class="inline-flex items-center font-semibold" @click="yearInReviewServerVariant++">
-            <span class="hidden sm:inline-block pl-2">Next</span>
-            <span class="material-symbols text-lg sm:pl-1 py-px sm:py-0">chevron_right</span>
+            <span class="hidden sm:inline-block ps-2">Next</span>
+            <span class="material-symbols text-lg sm:ps-1 py-px sm:py-0 rtl:-scale-x-100">chevron_right</span>
           </ui-btn>
         </div>
       </div>

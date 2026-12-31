@@ -44,7 +44,7 @@
     <p class="text-sm text-fg mt-1.5 mb-0.5 default-style description-container" v-html="transformedDescription"></p>
 
     <!-- loading overlay -->
-    <div v-if="processing" class="absolute top-0 left-0 w-full h-full bg-black bg-opacity-30 flex items-center justify-center">
+    <div v-if="processing" class="absolute top-0 start-0 w-full h-full bg-black bg-opacity-30 flex items-center justify-center">
       <widgets-loading-spinner size="la-lg" />
     </div>
 
@@ -257,7 +257,7 @@ export default {
       if (!this.progressPercent) return this.$elapsedPretty(this.episode.duration)
       if (this.userIsFinished) return 'Finished'
       const remaining = Math.floor(this.userItemProgress.duration - this.userItemProgress.currentTime)
-      return `${this.$elapsedPretty(remaining)} left`
+      return this.$getString('LabelTimeRemaining', [this.$elapsedPretty(remaining)])
     },
     publishedAt() {
       return this.episode.publishedAt

@@ -20,7 +20,7 @@
                   <img v-if="podcast.cover" :src="podcast.cover" class="h-full w-full" />
                 </div>
               </div>
-              <div class="flex-grow pl-2">
+              <div class="flex-grow ps-2">
                 <p class="text-xs text-fg whitespace-nowrap truncate">{{ podcast.artistName }}</p>
                 <p class="text-xxs text-fg leading-5">{{ podcast.trackCount }} {{ $strings.HeaderEpisodes }}</p>
               </div>
@@ -35,8 +35,8 @@
     <template v-else>
       <div class="flex items-center px-2 h-16">
         <div class="flex items-center" @click="clearSelected">
-          <span class="material-symbols text-2xl text-fg-muted">arrow_back</span>
-          <p class="pl-2 uppercase text-sm font-semibold text-fg-muted leading-4 pb-px">{{ $strings.ButtonBack }}</p>
+          <span class="material-symbols rtl:-scale-x-100 text-2xl text-fg-muted">arrow_back</span>
+          <p class="ps-2 uppercase text-sm font-semibold text-fg-muted leading-4 pb-px">{{ $strings.ButtonBack }}</p>
         </div>
       </div>
 
@@ -45,7 +45,7 @@
       </div>
     </template>
 
-    <div v-show="processing" class="absolute top-0 left-0 w-full h-full flex items-center justify-center bg-black bg-opacity-25 z-40">
+    <div v-show="processing" class="absolute top-0 start-0 w-full h-full flex items-center justify-center bg-black bg-opacity-25 z-40">
       <ui-loading-indicator />
     </div>
   </div>

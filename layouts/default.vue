@@ -345,7 +345,7 @@ export default {
     changeLanguage(code) {
       console.log('Changed lang', code)
       this.currentLang = code
-      document.documentElement.lang = code
+      this.$setDocumentLanguage(code)
     }
   },
   async mounted() {

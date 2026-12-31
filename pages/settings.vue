@@ -6,29 +6,29 @@
       <div class="w-10 flex justify-center" @click="toggleEnableAltView">
         <ui-toggle-switch v-model="enableBookshelfView" @input="saveSettings" />
       </div>
-      <p class="pl-4">{{ $strings.LabelUseBookshelfView }}</p>
+      <p class="ps-4">{{ $strings.LabelUseBookshelfView }}</p>
     </div>
     <!-- screen.orientation.lock not supported on iOS webview -->
     <div v-if="!isiOS" class="flex items-center py-3">
       <div class="w-10 flex justify-center" @click.stop="toggleLockOrientation">
         <ui-toggle-switch v-model="lockCurrentOrientation" class="pointer-events-none" />
       </div>
-      <p class="pl-4">{{ $strings.LabelLockOrientation }}</p>
+      <p class="ps-4">{{ $strings.LabelLockOrientation }}</p>
     </div>
     <div class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelHapticFeedback }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelHapticFeedback }}</p>
       <div @click.stop="showHapticFeedbackOptions">
         <ui-text-input :value="hapticFeedbackOption" readonly append-icon="expand_more" style="max-width: 200px" />
       </div>
     </div>
     <div class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelLanguage }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelLanguage }}</p>
       <div @click.stop="showLanguageOptions">
         <ui-text-input :value="languageOption" readonly append-icon="expand_more" style="max-width: 200px" />
       </div>
     </div>
     <div class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelTheme }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelTheme }}</p>
       <div @click.stop="showThemeOptions">
         <ui-text-input :value="themeOption" readonly append-icon="expand_more" style="max-width: 200px" />
       </div>
@@ -37,13 +37,13 @@
     <!-- Playback settings -->
     <p class="uppercase text-xs font-semibold text-fg-muted mb-2 mt-10">{{ $strings.HeaderPlaybackSettings }}</p>
     <div class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelJumpBackwardsTime }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelJumpBackwardsTime }}</p>
       <div @click.stop="showJumpBackwardsOptions">
         <ui-text-input :value="jumpBackwardsOption" readonly append-icon="expand_more" style="width: 145px; max-width: 145px" />
       </div>
     </div>
     <div class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelJumpForwardsTime }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelJumpForwardsTime }}</p>
       <div @click.stop="showJumpForwardOptions">
         <ui-text-input :value="jumpForwardOption" readonly append-icon="expand_more" style="width: 145px; max-width: 145px" />
       </div>
@@ -52,20 +52,20 @@
       <div class="w-10 flex justify-center" @click="toggleDisableAutoRewind">
         <ui-toggle-switch v-model="settings.disableAutoRewind" @input="saveSettings" />
       </div>
-      <p class="pl-4">{{ $strings.LabelDisableAutoRewind }}</p>
+      <p class="ps-4">{{ $strings.LabelDisableAutoRewind }}</p>
     </div>
     <div v-if="!isiOS" class="flex items-center py-3">
       <div class="w-10 flex justify-center" @click="toggleEnableMp3IndexSeeking">
         <ui-toggle-switch v-model="settings.enableMp3IndexSeeking" @input="saveSettings" />
       </div>
-      <p class="pl-4">{{ $strings.LabelEnableMp3IndexSeeking }}</p>
-      <span class="material-symbols text-xl ml-2" @click.stop="showConfirmMp3IndexSeeking">info</span>
+      <p class="ps-4">{{ $strings.LabelEnableMp3IndexSeeking }}</p>
+      <span class="material-symbols text-xl ms-2" @click.stop="showConfirmMp3IndexSeeking">info</span>
     </div>
     <div class="flex items-center py-3">
       <div class="w-10 flex justify-center" @click="toggleAllowSeekingOnMediaControls">
         <ui-toggle-switch v-model="settings.allowSeekingOnMediaControls" @input="saveSettings" />
       </div>
-      <p class="pl-4">{{ $strings.LabelAllowSeekingOnMediaControls }}</p>
+      <p class="ps-4">{{ $strings.LabelAllowSeekingOnMediaControls }}</p>
     </div>
 
     <!-- Sleep timer settings -->
@@ -75,11 +75,11 @@
         <div class="w-10 flex justify-center" @click="toggleDisableShakeToResetSleepTimer">
           <ui-toggle-switch v-model="settings.disableShakeToResetSleepTimer" @input="saveSettings" />
         </div>
-        <p class="pl-4">{{ $strings.LabelDisableShakeToReset }}</p>
-        <span class="material-symbols text-xl ml-2" @click.stop="showInfo('disableShakeToResetSleepTimer')">info</span>
+        <p class="ps-4">{{ $strings.LabelDisableShakeToReset }}</p>
+        <span class="material-symbols text-xl ms-2" @click.stop="showInfo('disableShakeToResetSleepTimer')">info</span>
       </div>
       <div v-if="!settings.disableShakeToResetSleepTimer" class="py-3 flex items-center">
-        <p class="pr-4 w-36">{{ $strings.LabelShakeSensitivity }}</p>
+        <p class="pe-4 w-36">{{ $strings.LabelShakeSensitivity }}</p>
         <div @click.stop="showShakeSensitivityOptions">
           <ui-text-input :value="shakeSensitivityOption" readonly append-icon="expand_more" style="width: 145px; max-width: 145px" />
         </div>
@@ -89,43 +89,43 @@
       <div class="w-10 flex justify-center" @click="toggleDisableSleepTimerFadeOut">
         <ui-toggle-switch v-model="settings.disableSleepTimerFadeOut" @input="saveSettings" />
       </div>
-      <p class="pl-4">{{ $strings.LabelDisableAudioFadeOut }}</p>
-      <span class="material-symbols text-xl ml-2" @click.stop="showInfo('disableSleepTimerFadeOut')">info</span>
+      <p class="ps-4">{{ $strings.LabelDisableAudioFadeOut }}</p>
+      <span class="material-symbols text-xl ms-2" @click.stop="showInfo('disableSleepTimerFadeOut')">info</span>
     </div>
     <template v-if="!isiOS">
       <div class="flex items-center py-3">
         <div class="w-10 flex justify-center" @click="toggleDisableSleepTimerResetFeedback">
           <ui-toggle-switch v-model="settings.disableSleepTimerResetFeedback" @input="saveSettings" />
         </div>
-        <p class="pl-4">{{ $strings.LabelDisableVibrateOnReset }}</p>
-        <span class="material-symbols text-xl ml-2" @click.stop="showInfo('disableSleepTimerResetFeedback')">info</span>
+        <p class="ps-4">{{ $strings.LabelDisableVibrateOnReset }}</p>
+        <span class="material-symbols text-xl ms-2" @click.stop="showInfo('disableSleepTimerResetFeedback')">info</span>
       </div>
       <div class="flex items-center py-3">
         <div class="w-10 flex justify-center" @click="toggleSleepTimerAlmostDoneChime">
           <ui-toggle-switch v-model="settings.enableSleepTimerAlmostDoneChime" @input="saveSettings" />
         </div>
-        <p class="pl-4">{{ $strings.LabelSleepTimerAlmostDoneChime }}</p>
-        <span class="material-symbols text-xl ml-2" @click.stop="showInfo('enableSleepTimerAlmostDoneChime')">info</span>
+        <p class="ps-4">{{ $strings.LabelSleepTimerAlmostDoneChime }}</p>
+        <span class="material-symbols text-xl ms-2" @click.stop="showInfo('enableSleepTimerAlmostDoneChime')">info</span>
       </div>
       <div class="flex items-center py-3">
         <div class="w-10 flex justify-center" @click="toggleAutoSleepTimer">
           <ui-toggle-switch v-model="settings.autoSleepTimer" @input="saveSettings" />
         </div>
-        <p class="pl-4">{{ $strings.LabelAutoSleepTimer }}</p>
-        <span class="material-symbols text-xl ml-2" @click.stop="showInfo('autoSleepTimer')">info</span>
+        <p class="ps-4">{{ $strings.LabelAutoSleepTimer }}</p>
+        <span class="material-symbols text-xl ms-2" @click.stop="showInfo('autoSleepTimer')">info</span>
       </div>
     </template>
     <!-- Auto Sleep timer settings -->
     <div v-if="settings.autoSleepTimer" class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelStartTime }}</p>
-      <ui-text-input type="time" v-model="settings.autoSleepTimerStartTime" style="width: 145px; max-width: 145px" @input="autoSleepTimerTimeUpdated" />
+      <p class="pe-4 w-36">{{ $strings.LabelStartTime }}</p>
+      <ui-text-input type="time" dir="ltr" v-model="settings.autoSleepTimerStartTime" style="width: 145px; max-width: 145px" @input="autoSleepTimerTimeUpdated" />
     </div>
     <div v-if="settings.autoSleepTimer" class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelEndTime }}</p>
-      <ui-text-input type="time" v-model="settings.autoSleepTimerEndTime" style="width: 145px; max-width: 145px" @input="autoSleepTimerTimeUpdated" />
+      <p class="pe-4 w-36">{{ $strings.LabelEndTime }}</p>
+      <ui-text-input type="time" dir="ltr" v-model="settings.autoSleepTimerEndTime" style="width: 145px; max-width: 145px" @input="autoSleepTimerTimeUpdated" />
     </div>
     <div v-if="settings.autoSleepTimer" class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelSleepTimer }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelSleepTimer }}</p>
       <div @click.stop="showSleepTimerOptions">
         <ui-text-input :value="sleepTimerLengthOption" readonly append-icon="expand_more" style="width: 145px; max-width: 145px" />
       </div>
@@ -134,11 +134,11 @@
       <div class="w-10 flex justify-center" @click="toggleAutoSleepTimerAutoRewind">
         <ui-toggle-switch v-model="settings.autoSleepTimerAutoRewind" @input="saveSettings" />
       </div>
-      <p class="pl-4">{{ $strings.LabelAutoSleepTimerAutoRewind }}</p>
-      <span class="material-symbols text-xl ml-2" @click.stop="showInfo('autoSleepTimerAutoRewind')">info</span>
+      <p class="ps-4">{{ $strings.LabelAutoSleepTimerAutoRewind }}</p>
+      <span class="material-symbols text-xl ms-2" @click.stop="showInfo('autoSleepTimerAutoRewind')">info</span>
     </div>
     <div v-if="settings.autoSleepTimerAutoRewind" class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelAutoRewindTime }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelAutoRewindTime }}</p>
       <div @click.stop="showAutoSleepTimerRewindOptions">
         <ui-text-input :value="autoSleepTimerRewindLengthOption" readonly append-icon="expand_more" style="width: 145px; max-width: 145px" />
       </div>
@@ -147,13 +147,13 @@
     <!-- Data settings -->
     <p class="uppercase text-xs font-semibold text-fg-muted mb-2 mt-10">{{ $strings.HeaderDataSettings }}</p>
     <div class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelDownloadUsingCellular }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelDownloadUsingCellular }}</p>
       <div @click.stop="showDownloadUsingCellularOptions">
         <ui-text-input :value="downloadUsingCellularOption" readonly append-icon="expand_more" style="max-width: 200px" />
       </div>
     </div>
     <div class="py-3 flex items-center">
-      <p class="pr-4 w-36">{{ $strings.LabelStreamingUsingCellular }}</p>
+      <p class="pe-4 w-36">{{ $strings.LabelStreamingUsingCellular }}</p>
       <div @click.stop="showStreamingUsingCellularOptions">
         <ui-text-input :value="streamingUsingCellularOption" readonly append-icon="expand_more" style="max-width: 200px" />
       </div>
@@ -163,19 +163,19 @@
     <template v-if="!isiOS">
       <p class="uppercase text-xs font-semibold text-fg-muted mb-2 mt-10">{{ $strings.HeaderAndroidAutoSettings }}</p>
       <div class="py-3 flex items-center">
-        <p class="pr-4 w-36">{{ $strings.LabelAndroidAutoBrowseLimitForGrouping }}</p>
-        <ui-text-input type="number" v-model="settings.androidAutoBrowseLimitForGrouping" style="width: 145px; max-width: 145px" @input="androidAutoBrowseLimitForGroupingUpdated" />
-        <span class="material-symbols text-xl ml-2" @click.stop="showInfo('androidAutoBrowseLimitForGrouping')">info</span>
+        <p class="pe-4 w-36">{{ $strings.LabelAndroidAutoBrowseLimitForGrouping }}</p>
+        <ui-text-input type="number" dir="ltr" v-model="settings.androidAutoBrowseLimitForGrouping" style="width: 145px; max-width: 145px" @input="androidAutoBrowseLimitForGroupingUpdated" />
+        <span class="material-symbols text-xl ms-2" @click.stop="showInfo('androidAutoBrowseLimitForGrouping')">info</span>
       </div>
       <div class="py-3 flex items-center">
-        <p class="pr-4 w-36">{{ $strings.LabelAndroidAutoBrowseSeriesSequenceOrder }}</p>
+        <p class="pe-4 w-36">{{ $strings.LabelAndroidAutoBrowseSeriesSequenceOrder }}</p>
         <div @click.stop="showAndroidAutoBrowseSeriesSequenceOrderOptions">
           <ui-text-input :value="androidAutoBrowseSeriesSequenceOrderOption" readonly append-icon="expand_more" style="max-width: 200px" />
         </div>
       </div>
     </template>
 
-    <div v-show="loading" class="w-full h-full absolute top-0 left-0 flex items-center justify-center z-10">
+    <div v-show="loading" class="w-full h-full absolute top-0 start-0 flex items-center justify-center z-10">
       <ui-loading-indicator />
     </div>
 
@@ -402,11 +402,11 @@ export default {
     sleepTimerLengthOption() {
       if (!this.settings.sleepTimerLength) return this.$strings.LabelEndOfChapter
       const minutes = Number(this.settings.sleepTimerLength) / 1000 / 60
-      return `${minutes} min`
+      return this.$getString('UnitMinutes', [minutes])
     },
     autoSleepTimerRewindLengthOption() {
       const minutes = Number(this.settings.autoSleepTimerAutoRewindTime) / 1000 / 60
-      return `${minutes} min`
+      return this.$getString('UnitMinutes', [minutes])
     },
     downloadUsingCellularOption() {
       const item = this.downloadUsingCellularItems.find((i) => i.value === this.settings.downloadUsingCellular)

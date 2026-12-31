@@ -35,7 +35,7 @@ export default {
     },
     switchClassName() {
       var bgColor = this.disabled ? 'bg-gray-300' : 'bg-white'
-      return this.toggleValue ? 'translate-x-5 ' + bgColor : bgColor
+      return this.toggleValue ? 'translate-x-5 rtl:-translate-x-5 ' + bgColor : bgColor
     }
   },
   methods: {

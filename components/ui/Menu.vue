@@ -1,10 +1,10 @@
 <template>
   <div class="relative" v-click-outside="clickOutside">
-    <button type="button" class="relative w-full bg-fg border border-border rounded shadow-sm pl-3 pr-10 py-2 text-left focus:outline-none sm:text-sm cursor-pointer" aria-haspopup="listbox" aria-expanded="true" @click.stop.prevent="showMenu = !showMenu">
+    <button type="button" class="relative w-full bg-fg border border-border rounded shadow-sm ps-3 pe-10 py-2 text-start focus:outline-none sm:text-sm cursor-pointer" aria-haspopup="listbox" aria-expanded="true" @click.stop.prevent="showMenu = !showMenu">
       <span class="flex items-center">
         <span class="block truncate">{{ label }}</span>
       </span>
-      <span class="ml-3 absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none">
+      <span class="ms-3 absolute inset-y-0 end-0 flex items-center pe-2 pointer-events-none">
         <span class="material-symbols text-fg">person</span>
       </span>
     </button>
@@ -15,13 +15,13 @@
           <nuxt-link :key="item.value" v-if="item.to" :to="item.to">
             <li :key="item.value" class="text-fg select-none relative py-2" id="listbox-option-0" role="option" @click="clickedOption(item.value)">
               <div class="flex items-center">
-                <span class="font-normal ml-3 block truncate font-sans">{{ item.text }}</span>
+                <span class="font-normal ms-3 block truncate font-sans">{{ item.text }}</span>
               </div>
             </li>
           </nuxt-link>
           <li v-else :key="item.value" class="text-fg select-none relative py-2" id="listbox-option-0" role="option" @click="clickedOption(item.value)">
             <div class="flex items-center">
-              <span class="font-normal ml-3 block truncate font-sans">{{ item.text }}</span>
+              <span class="font-normal ms-3 block truncate font-sans">{{ item.text }}</span>
             </div>
           </li>
         </template>

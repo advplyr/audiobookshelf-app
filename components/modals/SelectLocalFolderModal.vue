@@ -1,18 +1,18 @@
 <template>
   <modals-modal v-model="show" :width="300" height="100%">
     <template #outer>
-      <div class="absolute top-10 left-4 z-40" style="max-width: 80%">
+      <div class="absolute top-10 start-4 z-40" style="max-width: 80%">
         <p class="text-white text-lg truncate">{{ $strings.HeaderSelectDownloadLocation }}</p>
       </div>
     </template>
 
-    <div class="w-full h-full overflow-hidden absolute top-0 left-0 flex items-center justify-center" @click="show = false">
+    <div class="w-full h-full overflow-hidden absolute top-0 start-0 flex items-center justify-center" @click="show = false">
       <div ref="container" class="w-full overflow-x-hidden overflow-y-auto bg-primary rounded-lg border border-fg/20" style="max-height: 75%" @click.stop>
         <ul class="h-full w-full" role="listbox" aria-labelledby="listbox-label">
           <template v-for="folder in localFolders">
             <li :key="folder.id" :id="`folder-${folder.id}`" class="text-fg select-none relative py-5" role="option" @click="clickedOption(folder)">
-              <div class="relative flex items-center pl-3" style="padding-right: 4.5rem">
-                <span class="material-symbols text-xl mr-2 text-fg text-opacity-80">folder</span>
+              <div class="relative flex items-center ps-3" style="padding-inline-end: 4.5rem">
+                <span class="material-symbols text-xl me-2 text-fg text-opacity-80">folder</span>
                 <p class="font-normal block truncate text-sm text-fg text-opacity-80">{{ folder.name }}</p>
               </div>
             </li>

@@ -4,6 +4,7 @@ import { AbsDownloader, AbsFileSystem } from '@/plugins/capacitor'
 import enUsStrings from '../strings/en-us.json'
 
 const defaultCode = 'en-us'
+const rtlCodes = ['ar', 'fa', 'he']
 let $localStore = null
 
 const languageCodeMap = {
@@ -37,6 +38,11 @@ const languageCodeMap = {
   uk: { label: 'Українська', dateFnsLocale: 'uk' },
   'vi-vn': { label: 'Tiếng Việt', dateFnsLocale: 'vi' },
   'zh-cn': { label: '简体中文 (Simplified Chinese)', dateFnsLocale: 'zhCN' }
+}
+
+function setDocumentLanguage(code) {
+  document.documentElement.lang = code
+  document.documentElement.dir = rtlCodes.includes(code) ? 'rtl' : 'ltr'
 }
 
 function supplant(str, subs) {
@@ -132,6 +138,7 @@ async function loadi18n(code) {
   }
 
   Vue.prototype.$setDateFnsLocale(languageCodeMap[code].dateFnsLocale)
+  setDocumentLanguage(code)
   syncDownloadNotificationStrings()
 
   this.$eventBus.$emit('change-lang', code)
@@ -139,6 +146,7 @@ async function loadi18n(code) {
 }
 
 Vue.prototype.$setLanguageCode = loadi18n
+Vue.prototype.$setDocumentLanguage = setDocumentLanguage
 
 // Set the servers default language code, does not override users local language code
 Vue.prototype.$setServerLanguageCode = (code) => {

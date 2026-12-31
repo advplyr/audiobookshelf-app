@@ -31,24 +31,24 @@ export default {
 
 <style scoped>
 .toggle-btn-wrapper .toggle-btn:first-child {
-  border-top-left-radius: 0.375rem /* 6px */;
-  border-bottom-left-radius: 0.375rem /* 6px */;
+  border-start-start-radius: 0.375rem /* 6px */;
+  border-end-start-radius: 0.375rem /* 6px */;
 }
 .toggle-btn-wrapper .toggle-btn:last-child {
-  border-top-right-radius: 0.375rem /* 6px */;
-  border-bottom-right-radius: 0.375rem /* 6px */;
+  border-start-end-radius: 0.375rem /* 6px */;
+  border-end-end-radius: 0.375rem /* 6px */;
 }
 .toggle-btn-wrapper .toggle-btn:first-child::before {
-  border-top-left-radius: 0.375rem /* 6px */;
-  border-bottom-left-radius: 0.375rem /* 6px */;
+  border-start-start-radius: 0.375rem /* 6px */;
+  border-end-start-radius: 0.375rem /* 6px */;
 }
 .toggle-btn-wrapper .toggle-btn:last-child::before {
-  border-top-right-radius: 0.375rem /* 6px */;
-  border-bottom-right-radius: 0.375rem /* 6px */;
+  border-start-end-radius: 0.375rem /* 6px */;
+  border-end-end-radius: 0.375rem /* 6px */;
 }
 
 .toggle-btn-wrapper .toggle-btn:not(:first-child) {
-  margin-left: -1px;
+  margin-inline-start: -1px;
 }
 .toggle-btn {
   background-color: rgb(var(--color-bg-toggle));

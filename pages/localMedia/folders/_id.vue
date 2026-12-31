@@ -22,7 +22,7 @@
             <p class="text-xs text-fg-muted">{{ getLocalLibraryItemSubText(localLibraryItem) }}</p>
           </div>
           <div class="w-12 h-12 flex items-center justify-center">
-            <span class="material-symbols text-xl text-fg-muted">arrow_right</span>
+            <span class="material-symbols rtl:-scale-x-100 text-xl text-fg-muted">arrow_right</span>
           </div>
         </nuxt-link>
       </template>
