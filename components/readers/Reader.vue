@@ -37,10 +37,10 @@
       <div class="w-full overflow-y-auto overflow-x-hidden h-full max-h-[calc(100vh-85px)]">
         <div class="w-full h-full px-4">
           <ul>
-            <li v-for="chapter in chapters" :key="chapter.id" class="py-1">
+            <li v-for="(chapter, i) in chapters" :key="i" class="py-1">
               <a :href="chapter.href" class="opacity-80 hover:opacity-100" @click.prevent="goToChapter(chapter.href)">{{ chapter.label }}</a>
               <ul v-if="chapter.subitems.length">
-                <li v-for="subchapter in chapter.subitems" :key="subchapter.id" class="py-1 pl-4">
+                <li v-for="(subchapter, j) in chapter.subitems" :key="j" class="py-1 pl-4">
                   <a :href="subchapter.href" class="opacity-80 hover:opacity-100" @click.prevent="goToChapter(subchapter.href)">{{ subchapter.label }}</a>
                 </li>
               </ul>
