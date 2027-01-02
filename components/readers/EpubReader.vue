@@ -325,7 +325,19 @@ export default {
         height: window.innerHeight - this.readerHeightOffset,
         snap: true,
         manager: 'continuous',
-        flow: 'paginated'
+        flow: 'paginated',
+        // Without this WebKit drops every touch on a page, see https://bugs.webkit.org/show_bug.cgi?id=218086
+        allowScriptedContent: this.$platform === 'ios'
+      })
+
+      // The pages of the book are sandboxed and cannot open a web link themselves
+      reader.rendition.hooks.content.register((contents) => {
+        contents.document.addEventListener('click', (event) => {
+          const href = event.target.closest?.('a[href]')?.getAttribute('href').trim() || ''
+          if (!/^https?:\/\//i.test(href)) return
+          event.preventDefault()
+          window.open(href, '_blank')
+        })
       })
 
       reader.book.ready.then(() => {
